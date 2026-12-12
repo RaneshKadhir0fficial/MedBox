@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Medicine Reminder System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #2c7da0;
+            --secondary: #a9d6e5;
+            --accent: #01497c;
+            --light: #e9f5f9;
+            --dark: #012a4a;
+            --success: #4caf50;
+            --warning: #ff9800;
+            --danger: #f44336;
+        }
+        
+        body {
+            background-color: #f5f9fc;
+            color: #333;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .navbar {
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+        }
+        
+        .login-container {
+            max-width: 400px;
+            margin: 100px auto;
+            padding: 20px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+        
+        .dashboard-container {
+            display: none;
+            margin-top: 20px;
+        }
+        
+        .sidebar {
+            background-color: white;
+            border-right: 1px solid #dee2e6;
+            height: calc(100vh - 56px);
+            position: fixed;
+            top: 56px;
+            padding: 0;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        .sidebar .nav-link {
+            color: var(--dark);
+            padding: 1rem 1.5rem;
+            border-left: 4px solid transparent;
+        }
+        
+        .sidebar .nav-link:hover {
+            background-color: var(--light);
+        }
+        
+        .sidebar .nav-link.active {
+            border-left-color: var(--primary);
+            background-color: var(--light);
+            font-weight: 500;
+        }
+        
+        .sidebar .nav-link i {
+            margin-right: 10px;
+            width: 24px;
+            text-align: center;
+        }
+        
+        .main-content {
+            margin-left: 250px;
+            padding: 20px;
+            margin-top: 56px;
+        }
+        
+        .card {
+            border: none;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            margin-bottom: 20px;
+        }
+        
+        .card-header {
+            background-color: white;
+            border-bottom: 1px solid #eaeaea;
+            font-weight: 600;
+            padding: 15px 20px;
+            border-radius: 10px 10px 0 0 !important;
+        }
+        
+        .status-card {
+            text-align: center;
+            padding: 20px;
+            transition: transform 0.2s;
+        }
+        
+        .status-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .status-icon {
+            font-size: 2.5rem;
+            margin-bottom: 15px;
+        }
+        
+        .status-number {
+            font-size: 1.8rem;
+            font-weight: 700;
+        }
+        
+        .status-label {
+            color: #6c757d;
+            font-size: 0.9rem;
+        }
+        
+        .alert-panel {
+            background-color: #fff8e1;
+            border-left: 5px solid var(--warning);
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            animation: pulse 1.5s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 152, 0, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(255, 152, 0, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 152, 0, 0); }
+        }
+        
+        .schedule-item {
+            border-left: 4px solid var(--primary);
+            padding: 10px 15px;
+            margin-bottom: 10px;
+            background-color: white;
+            border-radius: 4px;
+        }
+        
+        .schedule-time {
+            font-weight: 600;
+            color: var(--dark);
+        }
+        
+        .schedule-medicine {
+            color: var(--primary);
+        }
+        
+        .badge-status {
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+        
+        .btn-primary {
+            background-color: var(--primary);
+            border-color: var(--primary);
+        }
+        
+        .btn-primary:hover {
+            background-color: var(--accent);
+            border-color: var(--accent);
+        }
+        
+        .log-item {
+            border-left: 3px solid var(--primary);
+            padding: 10px 15px;
+            margin-bottom: 10px;
+            background-color: white;
+            border-radius: 4px;
+        }
+        
+        .device-status {
+            padding: 15px;
+            background-color: white;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .device-icon {
+            font-size: 2rem;
+            margin-right: 15px;
+            color: var(--primary);
+        }
+        
+        .battery-level {
+            height: 20px;
+            background-color: #e9ecef;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        .battery-fill {
+            height: 100%;
+            background-color: var(--success);
+            border-radius: 10px;
+        }
+        
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+        }
+        
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        
+        input:checked + .slider {
+            background-color: var(--primary);
+        }
+        
+        input:checked + .slider:before {
+            transform: translateX(26px);
+        }
+        
+        .page {
+            display: none;
+        }
+        
+        .page.active {
+            display: block;
+        }
+        
+        .modal-content {
+            border-radius: 10px;
+            border: none;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+        }
+        
+        #notificationSettings .form-check {
+            margin-bottom: 15px;
+            padding-left: 45px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="loginScreen">
+        <nav class="navbar navbar-dark">
+            <div class="container-fluid">
+                <a class="navbar-brand" href="#">
+                    <i class="fas fa-pills me-2"></i>
+                    Smart Medicine Reminder
+                </a>
+            </div>
+        </nav>
+        
+        <div class="login-container">
+            <h2 class="text-center mb-4">Sign In</h2>
+            <div id="loginMessage" class="alert alert-danger d-none"></div>
+            <form id="loginForm">
+                <div class="mb-3">
+                    <label for="email" class="form-label">Email address</label>
+                    <input type="email" class="form-control" id="email" placeholder="name@example.com" required>
+                </div>
+                <div class="mb-3">
+                    <label for="password" class="form-label">Password</label>
+                    <input type="password" class="form-control" id="password" placeholder="Enter your password" required>
+                </div>
+                <div class="mb-3 form-check">
+                    <input type="checkbox" class="form-check-input" id="rememberMe">
+                    <label class="form-check-label" for="rememberMe">Remember me</label>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">Sign In</button>
+            </form>
+            <div class="text-center mt-3">
+                <a href="#" id="showRegister">Don't have an account? Sign up</a>
+            </div>
+        </div>
+        
+        <div class="login-container" id="registerContainer" style="display: none;">
+            <h2 class="text-center mb-4">Create Account</h2>
+            <div id="registerMessage" class="alert alert-danger d-none"></div>
+            <form id="registerForm">
+                <div class="mb-3">
+                    <label for="registerName" class="form-label">Full Name</label>
+                    <input type="text" class="form-control" id="registerName" placeholder="John Doe" required>
+                </div>
+                <div class="mb-3">
+                    <label for="registerEmail" class="form-label">Email address</label>
+                    <input type="email" class="form-control" id="registerEmail" placeholder="name@example.com" required>
+                </div>
+                <div class="mb-3">
+                    <label for="registerPassword" class="form-label">Password</label>
+                    <input type="password" class="form-control" id="registerPassword" placeholder="Create a password" required>
+                </div>
+                <div class="mb-3">
+                    <label for="registerConfirmPassword" class="form-label">Confirm Password</label>
+                    <input type="password" class="form-control" id="registerConfirmPassword" placeholder="Confirm your password" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">I am a:</label>
+                    <div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="userType" id="patientType" value="patient" checked>
+                            <label class="form-check-label" for="patientType">Patient</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="userType" id="caregiverType" value="caregiver">
+                            <label class="form-check-label" for="caregiverType">Caregiver</label>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">Create Account</button>
+            </form>
+            <div class="text-center mt-3">
+                <a href="#" id="showLogin">Already have an account? Sign in</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboard" class="dashboard-container">
+        <!-- ... (same dashboard HTML as before) ... -->
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // API Configuration
+        const API_BASE_URL = 'http://localhost:5002'; // Changed from 5001 to 5002
+        let authToken = localStorage.getItem('authToken') || '';
+        
+        // Application State
+        const state = {
+            user: null,
+            medicines: [],
+            logs: [],
+            notifications: [],
+            deviceStatus: {
+                connected: true,
+                batteryLevel: 87,
+                lastSync: new Date()
+            }
+        };
+
+        // DOM Elements
+        const elements = {
+            loginScreen: document.getElementById('loginScreen'),
+            dashboard: document.getElementById('dashboard'),
+            pages: document.querySelectorAll('.page'),
+            loginForm: document.getElementById('loginForm'),
+            registerForm: document.getElementById('registerForm'),
+            loginMessage: document.getElementById('loginMessage'),
+            registerMessage: document.getElementById('registerMessage'),
+            showRegister: document.getElementById('showRegister'),
+            showLogin: document.getElementById('showLogin'),
+            registerContainer: document.getElementById('registerContainer'),
+            logoutBtn: document.getElementById('logoutBtn'),
+            userName: document.getElementById('userName'),
+            currentDate: document.getElementById('currentDate'),
+            acknowledgeBtn: document.getElementById('acknowledgeBtn'),
+            alertPanel: document.getElementById('alertPanel'),
+            alertMessage: document.getElementById('alertMessage'),
+            scheduleList: document.getElementById('scheduleList'),
+            recentLogs: document.getElementById('recentLogs'),
+            scheduleTable: document.getElementById('scheduleTable'),
+            logsTable: document.getElementById('logsTable'),
+            alertsList: document.getElementById('alertsList'),
+            missedCount: document.getElementById('missedCount'),
+            deviceStatus: document.getElementById('deviceStatus'),
+            batteryLevel: document.getElementById('batteryLevel'),
+            batteryFill: document.getElementById('batteryFill'),
+            lastSyncTime: document.getElementById('lastSyncTime'),
+            lastSyncDate: document.getElementById('lastSyncDate'),
+            dosesToday: document.getElementById('dosesToday'),
+            dosesTaken: document.getElementById('dosesTaken'),
+            dosesUpcoming: document.getElementById('dosesUpcoming'),
+            dosesMissed: document.getElementById('dosesMissed'),
+            saveSchedule: document.getElementById('saveSchedule'),
+            addScheduleForm: document.getElementById('addScheduleForm'),
+            profileForm: document.getElementById('profileForm'),
+            saveNotificationSettings: document.getElementById('saveNotificationSettings')
+        };
+
+        // API Functions
+        const api = {
+            // Auth endpoints
+            register: async (userData) => {
+                const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(userData),
+                });
+                return await response.json();
+            },
+            
+            login: async (credentials) => {
+                const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(credentials),
+                });
+                return await response.json();
+            },
+            
+            getProfile: async () => {
+                const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                    },
+                });
+                return await response.json();
+            },
+            
+            // Medicine endpoints
+            getMedicines: async () => {
+                const response = await fetch(`${API_BASE_URL}/api/medicines`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                    },
+                });
+                return await response.json();
+            },
+            
+            createMedicine: async (medicineData) => {
+                const response = await fetch(`${API_BASE_URL}/api/medicines`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`,
+                    },
+                    body: JSON.stringify(medicineData),
+                });
+                return await response.json();
+            },
+            
+            updateMedicine: async (id, medicineData) => {
+                const response = await fetch(`${API_BASE_URL}/api/medicines/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`,
+                    },
+                    body: JSON.stringify(medicineData),
+                });
+                return await response.json();
+            },
+            
+            deleteMedicine: async (id) => {
+                const response = await fetch(`${API_BASE_URL}/api/medicines/${id}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                    },
+                });
+                return await response.json();
+            },
+            
+            // Log endpoints
+            getLogs: async () => {
+                const response = await fetch(`${API_BASE_URL}/api/logs`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                    },
+                });
+                return await response.json();
+            },
+            
+            getStats: async () => {
+                const response = await fetch(`${API_BASE_URL}/api/logs/stats`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                    },
+                });
+                return await response.json();
+            },
+            
+            // Device endpoints
+            getDevice: async () => {
+                const response = await fetch(`${API_BASE_URL}/api/devices`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                    },
+                });
+                return await response.json();
+            },
+            
+            registerDevice: async (deviceData) => {
+                const response = await fetch(`${API_BASE_URL}/api/devices/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`,
+                    },
+                    body: JSON.stringify(deviceData),
+                });
+                return await response.json();
+            },
+            
+            // Notification endpoints
+            getNotifications: async () => {
+                const response = await fetch(`${API_BASE_URL}/api/notifications`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                    },
+                });
+                return await response.json();
+            },
+        };
+
+        // Initialize the application
+        function initApp() {
+            // Check if user is logged in
+            if (authToken) {
+                // Verify token is still valid
+                api.getProfile()
+                    .then(user => {
+                        state.user = user;
+                        showDashboard();
+                        loadData();
+                    })
+                    .catch(error => {
+                        console.error('Token invalid, redirecting to login', error);
+                        localStorage.removeItem('authToken');
+                        authToken = '';
+                        showLogin();
+                    });
+            } else {
+                showLogin();
+            }
+            
+            setupEventListeners();
+            updateDateTime();
+            setInterval(updateDateTime, 60000); // Update time every minute
+        }
+
+        // Set up event listeners
+        function setupEventListeners() {
+            // Login form
+            elements.loginForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const email = document.getElementById('email').value;
+                const password = document.getElementById('password').value;
+                
+                if (email && password) {
+                    loginUser(email, password);
+                }
+            });
+            
+            // Register form
+            elements.registerForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const name = document.getElementById('registerName').value;
+                const email = document.getElementById('registerEmail').value;
+                const password = document.getElementById('registerPassword').value;
+                const confirmPassword = document.getElementById('registerConfirmPassword').value;
+                const userType = document.querySelector('input[name="userType"]:checked').value;
+                
+                if (password !== confirmPassword) {
+                    showMessage(elements.registerMessage, 'Passwords do not match', 'danger');
+                    return;
+                }
+                
+                registerUser(name, email, password, userType);
+            });
+            
+            // Show register form
+            elements.showRegister.addEventListener('click', function(e) {
+                e.preventDefault();
+                elements.loginForm.closest('.login-container').style.display = 'none';
+                elements.registerContainer.style.display = 'block';
+            });
+            
+            // Show login form
+            elements.showLogin.addEventListener('click', function(e) {
+                e.preventDefault();
+                elements.registerContainer.style.display = 'none';
+                elements.loginForm.closest('.login-container').style.display = 'block';
+            });
+            
+            // Logout button
+            elements.logoutBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                logoutUser();
+            });
+            
+            // Navigation
+            document.querySelectorAll('[data-page]').forEach(item => {
+                item.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const pageId = this.getAttribute('data-page');
+                    showPage(pageId);
+                    
+                    // Update active nav link
+                    document.querySelectorAll('.nav-link').forEach(link => {
+                        link.classList.remove('active');
+                    });
+                    this.classList.add('active');
+                });
+            });
+            
+            // Acknowledge button
+            elements.acknowledgeBtn.addEventListener('click', function() {
+                acknowledgeDose();
+            });
+            
+            // Save schedule button
+            elements.saveSchedule.addEventListener('click', function() {
+                addNewSchedule();
+            });
+            
+            // Save notification settings
+            elements.saveNotificationSettings.addEventListener('click', function() {
+                saveNotificationSettings();
+            });
+            
+            // Profile form
+            elements.profileForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                saveProfile();
+            });
+        }
+
+        // Show login screen
+        function showLogin() {
+            elements.loginScreen.style.display = 'block';
+            elements.dashboard.style.display = 'none';
+        }
+
+        // Show dashboard
+        function showDashboard() {
+            elements.loginScreen.style.display = 'none';
+            elements.dashboard.style.display = 'block';
+            elements.userName.textContent = state.user.name;
+        }
+
+        // Show specific page
+        function showPage(pageId) {
+            elements.pages.forEach(page => {
+                page.classList.remove('active');
+            });
+            document.getElementById(pageId).classList.add('active');
+            
+            // Load data for specific pages
+            if (pageId === 'schedulePage') {
+                loadMedicines();
+            } else if (pageId === 'logsPage') {
+                loadLogs();
+            } else if (pageId === 'alertsPage') {
+                loadAlerts();
+            } else if (pageId === 'devicePage') {
+                loadDeviceStatus();
+            }
+        }
+
+        // Login user
+        function loginUser(email, password) {
+            api.login({ email, password })
+                .then(data => {
+                    if (data.token) {
+                        authToken = data.token;
+                        localStorage.setItem('authToken', authToken);
+                        state.user = data;
+                        showDashboard();
+                        loadData();
+                    } else {
+                        showMessage(elements.loginMessage, data.message || 'Login failed', 'danger');
+                    }
+                })
+                .catch(error => {
+                    showMessage(elements.loginMessage, 'Login failed. Please try again.', 'danger');
+                    console.error('Login error:', error);
+                });
+        }
+
+        // Register user
+        function registerUser(name, email, password, userType) {
+            api.register({ name, email, password, role: userType, phone: '' })
+                .then(data => {
+                    if (data.token) {
+                        authToken = data.token;
+                        localStorage.setItem('authToken', authToken);
+                        state.user = data;
+                        showDashboard();
+                        loadData();
+                        showMessage(elements.registerMessage, 'Account created successfully!', 'success');
+                    } else {
+                        showMessage(elements.registerMessage, data.message || 'Registration failed', 'danger');
+                    }
+                })
+                .catch(error => {
+                    showMessage(elements.registerMessage, 'Registration failed. Please try again.', 'danger');
+                    console.error('Registration error:', error);
+                });
+        }
+
+        // Logout user
+        function logoutUser() {
+            authToken = '';
+            localStorage.removeItem('authToken');
+            state.user = null;
+            showLogin();
+        }
+
+        // Load all data for dashboard
+        function loadData() {
+            loadMedicines();
+            loadLogs();
+            loadStats();
+            loadDeviceStatus();
+            loadAlerts();
+        }
+
+        // Load medicines
+        function loadMedicines() {
+            api.getMedicines()
+                .then(medicines => {
+                    state.medicines = medicines;
+                    renderScheduleList();
+                    renderScheduleTable();
+                })
+                .catch(error => {
+                    console.error('Error loading medicines:', error);
+                });
+        }
+
+        // Load logs
+        function loadLogs() {
+            api.getLogs()
+                .then(logs => {
+                    state.logs = logs;
+                    renderRecentLogs();
+                    renderLogsTable();
+                })
+                .catch(error => {
+                    console.error('Error loading logs:', error);
+                });
+        }
+
+        // Load stats
+        function loadStats() {
+            api.getStats()
+                .then(stats => {
+                    updateDashboardStats(stats);
+                })
+                .catch(error => {
+                    console.error('Error loading stats:', error);
+                });
+        }
+
+        // Load device status
+        function loadDeviceStatus() {
+            api.getDevice()
+                .then(device => {
+                    state.deviceStatus = device;
+                    updateDeviceStatus();
+                })
+                .catch(error => {
+                    console.error('Error loading device status:', error);
+                });
+        }
+
+        // Load alerts
+        function loadAlerts() {
+            api.getNotifications()
+                .then(notifications => {
+                    state.notifications = notifications;
+                    renderAlertsList();
+                })
+                .catch(error => {
+                    console.error('Error loading notifications:', error);
+                });
+        }
+
+        // Update date and time displays
+        function updateDateTime() {
+            const now = new Date();
+            const options = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
+            elements.currentDate.textContent = now.toLocaleDateString('en-US', options);
+            
+            // Update last sync time
+            const syncTime = state.deviceStatus.lastSync;
+            elements.lastSyncTime.textContent = syncTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            elements.lastSyncDate.textContent = syncTime.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+        }
+
+        // Render schedule list
+        function renderScheduleList() {
+            elements.scheduleList.innerHTML = '';
+            
+            state.medicines.forEach(medicine => {
+                const statusClass = getStatusClass(medicine.status);
+                const statusText = getStatusText(medicine.status);
+                
+                const scheduleItem = document.createElement('div');
+                scheduleItem.className = 'schedule-item';
+                scheduleItem.innerHTML = `
+                    <div class="d-flex justify-content-between">
+                        <span class="schedule-time">${medicine.schedule[0].time}</span>
+                        <span class="badge ${statusClass}">${statusText}</span>
+                    </div>
+                    <div class="schedule-medicine">${medicine.name} (${medicine.dosage})</div>
+                `;
+                
+                elements.scheduleList.appendChild(scheduleItem);
+            });
+        }
+
+        // Render recent logs
+        function renderRecentLogs() {
+            elements.recentLogs.innerHTML = '';
+            
+            // Show only the most recent 4 logs
+            const recentLogs = state.logs.slice(0, 4);
+            
+            recentLogs.forEach(log => {
+                const logItem = document.createElement('div');
+                logItem.className = 'log-item';
+                
+                let actionText = '';
+                if (log.status === 'taken') {
+                    actionText = `${log.medicine.name} was taken`;
+                } else if (log.status === 'missed') {
+                    actionText = `${log.medicine.name} dose missed`;
+                } else if (log.status === 'scheduled') {
+                    actionText = `${log.medicine.name} dose scheduled`;
+                }
+                
+                logItem.innerHTML = `
+                    <div class="d-flex justify-content-between">
+                        <span class="fw-bold">${getStatusText(log.status)}</span>
+                        <span class="text-muted small">${new Date(log.scheduledTime).toLocaleTimeString()}</span>
+                    </div>
+                    <div class="small">${actionText}</div>
+                `;
+                
+                elements.recentLogs.appendChild(logItem);
+            });
+        }
+
+        // Render schedule table
+        function renderScheduleTable() {
+            elements.scheduleTable.innerHTML = '';
+            
+            state.medicines.forEach(medicine => {
+                const statusClass = getStatusClass(medicine.status);
+                const statusText = getStatusText(medicine.status);
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${medicine.name}</td>
+                    <td>${medicine.dosage}</td>
+                    <td>${medicine.schedule[0].time}</td>
+                    <td>${medicine.schedule[0].days.join(', ')}</td>
+                    <td><span class="badge ${statusClass}">${statusText}</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary me-1"><i class="fas fa-edit"></i></button>
+                        <button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
+                    </td>
+                `;
+                
+                elements.scheduleTable.appendChild(row);
+            });
+        }
+
+        // Render logs table
+        function renderLogsTable() {
+            elements.logsTable.innerHTML = '';
+            
+            state.logs.forEach(log => {
+                const statusClass = getStatusClass(log.status);
+                const statusText = getStatusText(log.status);
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${new Date(log.scheduledTime).toLocaleString()}</td>
+                    <td>${log.medicine.name}</td>
+                    <td>${log.medicine.dosage}</td>
+                    <td>${new Date(log.scheduledTime).toLocaleTimeString()}</td>
+                    <td><span class="badge ${statusClass}">${statusText}</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary"><i class="fas fa-info-circle"></i></button>
+                    </td>
+                `;
+                
+                elements.logsTable.appendChild(row);
+            });
+        }
+
+        // Render alerts list
+        function renderAlertsList() {
+            elements.alertsList.innerHTML = '';
+            elements.missedCount.textContent = state.notifications.length;
+            
+            if (state.notifications.length === 0) {
+                elements.alertsList.innerHTML = `
+                    <div class="text-center py-4">
+                        <i class="fas fa-check-circle text-success fa-3x mb-3"></i>
+                        <p class="text-muted">No missed doses. Good job!</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            state.notifications.forEach(alert => {
+                const alertItem = document.createElement('div');
+                alertItem.className = 'alert alert-warning d-flex align-items-center';
+                alertItem.innerHTML = `
+                    <i class="fas fa-exclamation-triangle me-3 fa-2x"></i>
+                    <div class="flex-grow-1">
+                        <h5 class="mb-1">${alert.title}</h5>
+                        <p class="mb-0">${alert.message}</p>
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary">Reschedule</button>
+                `;
+                
+                elements.alertsList.appendChild(alertItem);
+            });
+        }
+
+        // Update device status
+        function updateDeviceStatus() {
+            elements.deviceStatus.textContent = state.deviceStatus.connected ? 'Connected' : 'Disconnected';
+            elements.deviceStatus.className = state.deviceStatus.connected ? 'badge bg-success' : 'badge bg-danger';
+            
+            elements.batteryLevel.textContent = `${state.deviceStatus.batteryLevel}%`;
+            elements.batteryFill.style.width = `${state.deviceStatus.batteryLevel}%`;
+            
+            if (state.deviceStatus.batteryLevel < 20) {
+                elements.batteryFill.style.backgroundColor = 'var(--danger)';
+            } else if (state.deviceStatus.batteryLevel < 50) {
+                elements.batteryFill.style.backgroundColor = 'var(--warning)';
+            } else {
+                elements.batteryFill.style.backgroundColor = 'var(--success)';
+            }
+        }
+
+        // Update dashboard statistics
+        function updateDashboardStats(stats) {
+            elements.dosesToday.textContent = stats.todaysDoses;
+            elements.dosesTaken.textContent = stats.takenDoses;
+            elements.dosesUpcoming.textContent = stats.upcomingDoses;
+            elements.dosesMissed.textContent = stats.missedDoses;
+        }
+
+        // Acknowledge dose
+        function acknowledgeDose() {
+            // Find the current medicine
+            const currentMedicine = state.medicines.find(m => m.status === 'now');
+            if (currentMedicine) {
+                // This would call an API endpoint to acknowledge the dose
+                console.log('Acknowledging dose:', currentMedicine.name);
+                
+                // Hide alert panel
+                elements.alertPanel.style.display = 'none';
+                
+                // Show confirmation message
+                showMessage(null, `${currentMedicine.name} acknowledged as taken`, 'success');
+            }
+        }
+
+        // Add new schedule
+        function addNewSchedule() {
+            const name = document.getElementById('medicineName').value;
+            const dosage = document.getElementById('medicineDosage').value;
+            const time = document.getElementById('scheduleTime').value;
+            const frequency = document.getElementById('scheduleFrequency').value;
+            
+            if (!name || !dosage || !time) {
+                showMessage(null, 'Please fill in all required fields', 'danger');
+                return;
+            }
+            
+            // Format time to HH:MM
+            const timeParts = time.split(':');
+            const formattedTime = `${timeParts[0]}:${timeParts[1]}`;
+            
+            // Determine days based on frequency
+            let days = [];
+            if (frequency === 'daily') {
+                days = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+            } else if (frequency === 'weekdays') {
+                days = ['mon', 'tue', 'wed', 'thu', 'fri'];
+            } else if (frequency === 'weekly') {
+                days = ['mon']; // Default to Monday for weekly
+            }
+            
+            // Create medicine data
+            const medicineData = {
+                name,
+                dosage,
+                schedule: [{
+                    time: formattedTime,
+                    days
+                }]
+            };
+            
+            // Call API to create medicine
+            api.createMedicine(medicineData)
+                .then(medicine => {
+                    // Close modal
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('addScheduleModal'));
+                    modal.hide();
+                    
+                    // Reset form
+                    elements.addScheduleForm.reset();
+                    
+                    // Reload medicines
+                    loadMedicines();
+                    
+                    // Show success message
+                    showMessage(null, 'Schedule added successfully', 'success');
+                })
+                .catch(error => {
+                    showMessage(null, 'Failed to add schedule: ' + error.message, 'danger');
+                });
+        }
+
+        // Save notification settings
+        function saveNotificationSettings() {
+            // This would call an API endpoint to save notification settings
+            showMessage(null, 'Notification settings saved', 'success');
+        }
+
+        // Save profile
+        function saveProfile() {
+            const name = document.getElementById('profileName').value;
+            const email = document.getElementById('profileEmail').value;
+            const phone = document.getElementById('profilePhone').value;
+            
+            // This would call an API endpoint to update the profile
+            console.log('Updating profile:', { name, email, phone });
+            
+            showMessage(null, 'Profile updated successfully', 'success');
+        }
+
+        // Helper function to get status class
+        function getStatusClass(status) {
+            switch (status) {
+                case 'taken': return 'bg-success';
+                case 'now': return 'bg-warning';
+                case 'upcoming': return 'bg-info';
+                case 'missed': return 'bg-danger';
+                case 'scheduled': return 'bg-secondary';
+                default: return 'bg-secondary';
+            }
+        }
+
+        // Helper function to get status text
+        function getStatusText(status) {
+            switch (status) {
+                case 'taken': return 'Taken';
+                case 'now': return 'Now';
+                case 'upcoming': return 'Upcoming';
+                case 'missed': return 'Missed';
+                case 'scheduled': return 'Scheduled';
+                default: return status;
+            }
+        }
+
+        // Show message
+        function showMessage(element, text, type) {
+            if (!element) {
+                // Create a temporary message element
+                const message = document.createElement('div');
+                message.className = `alert alert-${type} alert-dismissible fade show`;
+                message.innerHTML = `
+                    ${text}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                `;
+                
+                document.querySelector('.main-content').prepend(message);
+                
+                // Auto remove after 5 seconds
+                setTimeout(() => {
+                    message.remove();
+                }, 5000);
+                
+                return;
+            }
+            
+            element.textContent = text;
+            element.className = `alert alert-${type}`;
+            element.classList.remove('d-none');
+        }
+
+        // Initialize the app
+        document.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>

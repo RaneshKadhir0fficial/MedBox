@@ -1,0 +1,1901 @@
+/*
+🏥 MedBox ESP32-S3 - ENHANCED MASTER WITH ESP8266 SLAVE INTEGRATION
+================================================================
+MASTER-SLAVE SYSTEM:
+✅ ESP32-S3 Zero: Manages compartments 1-5 + system control
+✅ ESP8266 Slave: Manages compartments 6-8 + buzzer via UART
+✅ Seamless 8-compartment operation
+✅ Complete backend integration
+✅ UART communication protocol
+✅ All existing features maintained
+
+Hardware Setup:
+- ESP32-S3 Zero: 5 compartments + OLED + WiFi + UART Master
+- ESP8266 Slave: 3 compartments + buzzer + UART Slave
+- Total: 8 compartments + centralized buzzer control
+
+Version: 6.0 - Master-Slave Integration
+Compatible with: ESP8266 Slave v1.0
+*/
+
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <ArduinoJson.h>
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <time.h>
+#include <EEPROM.h>
+
+// ========================================
+// 🌐 CONFIGURATION - UPDATE THESE VALUES
+// ========================================
+const char* WIFI_SSID = "CIT-Campus";           // ← UPDATE THIS
+const char* WIFI_PASSWORD = "CIT@#&2104";    // ← UPDATE THIS  
+const char* SERVER_URL = "http://192.168.1.5:5000"; // ← UPDATE WITH YOUR COMPUTER'S IP
+
+// ========================================
+// 📟 HARDWARE PINS CONFIGURATION
+// ========================================
+// OLED Display (I2C)
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+#define SCREEN_ADDRESS 0x3C
+#define SDA_PIN 8
+#define SCL_PIN 9
+
+// ESP32-S3 Zero pins (compartments 1-5)
+const int LED_PINS[5] = {2, 4, 7, 11, 13};
+const int BUTTON_PINS[5] = {3, 5, 6, 10, 12};
+
+// UART communication pins for ESP8266 Slave
+#define SLAVE_RX_PIN 18  // ESP32-S3 TX → ESP8266 RX
+#define SLAVE_TX_PIN 17  // ESP32-S3 RX ← ESP8266 TX
+
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+
+// ========================================
+// 🔄 ESP8266 SLAVE COMMUNICATION
+// ========================================
+HardwareSerial SlaveSerial(1); // Use Serial1 for ESP8266 communication
+
+// Slave communication protocol
+const String CMD_BUZZER_ON = "BUZZER_ON";
+const String CMD_BUZZER_OFF = "BUZZER_OFF";
+const String CMD_LED_ON_6 = "LED_ON_6";
+const String CMD_LED_ON_7 = "LED_ON_7";
+const String CMD_LED_ON_8 = "LED_ON_8";
+const String CMD_LED_OFF_6 = "LED_OFF_6";
+const String CMD_LED_OFF_7 = "LED_OFF_7";
+const String CMD_LED_OFF_8 = "LED_OFF_8";
+const String CMD_STATUS_REQ = "STATUS_REQ";
+const String CMD_PING = "PING";
+
+// Slave state tracking
+bool slaveConnected = false;
+unsigned long lastSlaveHeartbeat = 0;
+bool slaveLEDStates[3] = {false, false, false}; // Compartments 6,7,8
+bool slaveBuzzerActive = false;
+unsigned long lastSlavePing = 0;
+const unsigned long SLAVE_PING_INTERVAL = 10000; // 10 seconds
+
+// ========================================
+// ⏰ TIMING CONSTANTS
+// ========================================
+const unsigned long STARTUP_MEDBOX_DISPLAY = 5000;    // 5 seconds MedBox display
+const unsigned long STARTUP_STATUS_DISPLAY = 5000;    // 5 seconds connection status
+const unsigned long SYNC_INTERVAL = 30000;            // 30 seconds sync (faster for real-time)
+const unsigned long DISPLAY_UPDATE_INTERVAL = 1000;   // 1 second display update
+const unsigned long ALARM_DURATION = 300000;          // Exactly 5 minutes
+const unsigned long BUZZER_BEEP_INTERVAL = 1000;      // Every 1 second
+const unsigned long RETRY_INTERVAL = 1200000;         // 20 minutes = 1200000ms
+const int MAX_RETRIES = 2;                            // Maximum 2 retries
+const unsigned long NOTES_DISPLAY_TIME = 10000;       // 10 seconds to show notes
+
+// ========================================
+// 📊 ENHANCED SYSTEM STATE VARIABLES
+// ========================================
+enum SystemState {
+  STATE_STARTUP_MEDBOX,
+  STATE_STARTUP_STATUS,
+  STATE_NORMAL_OPERATION,
+  STATE_MEDICINE_ALARM,
+  STATE_MEDICINE_DETAILS,
+  STATE_NOTES_DISPLAY                   // NEW: State for showing doctor's notes
+};
+
+struct Medicine {
+  int id;
+  String name;
+  String scheduled_date;      // YYYY-MM-DD
+  String scheduled_time;      // HH:MM
+  int dosage_quantity;
+  int compartment_number;     // NOW SUPPORTS 1-8 compartments
+  String status;
+  int retry_count;
+  bool is_retry;
+  String taken_time;
+  String missed_time;
+  String notes;               // NEW: Doctor's instructions
+  unsigned long retry_scheduled_time;
+};
+
+// System State
+SystemState currentState = STATE_STARTUP_MEDBOX;
+Medicine currentMedicines[30];  // Increased capacity for enhanced backend
+int medicineCount = 0;
+unsigned long systemStartTime = 0;
+unsigned long stateChangeTime = 0;
+
+// Alarm System - NOW SUPPORTS 8 COMPARTMENTS
+bool alarmActive = false;
+unsigned long alarmStartTime = 0;
+unsigned long lastBuzzerTime = 0;
+bool compartmentAlarms[8] = {false, false, false, false, false, false, false, false}; // 8 compartments
+int activeMedicineIds[8] = {-1, -1, -1, -1, -1, -1, -1, -1}; // 8 compartments
+Medicine lastTakenMedicine;
+bool showingMedicineDetails = false;
+unsigned long medicineDetailsStartTime = 0;
+
+// NEW: Notes Display System
+bool showingNotes = false;
+unsigned long notesDisplayStartTime = 0;
+String currentNotes = "";
+String currentMedicineName = "";
+
+// Connection Status
+bool wifiConnected = false;
+bool serverConnected = false;
+bool displayReady = false;
+bool timeSync = false;
+unsigned long lastSyncTime = 0;
+unsigned long lastDisplayUpdate = 0;
+
+// Button handling - ONLY FOR COMPARTMENTS 1-5
+bool buttonStates[5] = {false, false, false, false, false};
+unsigned long lastButtonPress[5] = {0, 0, 0, 0, 0};
+
+// Time tracking
+struct tm currentTime;
+String nextDoseTime = "";
+int nextDoseTotalTablets = 0;
+
+// Network retry
+int wifiRetryCount = 0;
+unsigned long lastWifiRetry = 0;
+
+// NEW: Enhanced System Information
+int totalMedicinesManaged = 0;
+int dailyDosesTaken = 0;
+int consecutiveMissedDoses = 0;
+unsigned long lastSuccessfulDose = 0;
+
+// ========================================
+// 🚀 SETUP FUNCTION
+// ========================================
+void setup() {
+  Serial.begin(115200);
+  delay(2000);
+
+  Serial.println("==========================================");
+  Serial.println("MedBox ESP32-S3 Master + ESP8266 Slave");
+  Serial.println("==========================================");
+  Serial.println("NEW: 8-Compartment Master-Slave System");
+  Serial.println("NEW: ESP8266 Slave Integration");
+  Serial.println("NEW: UART Communication Protocol");
+  Serial.println("NEW: Centralized Buzzer Control");
+  Serial.println("Enhanced: All Backend Features");
+  Serial.println("Enhanced: Improved Display System");
+  Serial.println("==========================================");
+
+  // Record system start time
+  systemStartTime = millis();
+  stateChangeTime = millis();
+
+  // Initialize EEPROM
+  EEPROM.begin(512);
+
+  // Initialize hardware
+  initializeHardware();
+
+  // Initialize display
+  initializeDisplay();
+
+  // Initialize ESP8266 Slave communication
+  initializeSlaveCommuncation();
+
+  // Set initial state
+  currentState = STATE_STARTUP_MEDBOX;
+
+  Serial.println("MedBox Master-Slave System Ready");
+}
+
+// ========================================
+// 🔄 ENHANCED MAIN LOOP
+// ========================================
+void loop() {
+  unsigned long currentMillis = millis();
+
+  // Always handle buttons and serial commands
+  handleButtons();
+  handleSerialCommands();
+
+  // Handle ESP8266 Slave communication
+  handleSlaveCommuncation();
+
+  // State machine implementation
+  switch (currentState) {
+    case STATE_STARTUP_MEDBOX:
+      handleStartupMedBoxDisplay(currentMillis);
+      break;
+    
+    case STATE_STARTUP_STATUS:
+      handleStartupStatusDisplay(currentMillis);
+      break;
+    
+    case STATE_NORMAL_OPERATION:
+      handleNormalOperation(currentMillis);
+      break;
+    
+    case STATE_MEDICINE_ALARM:
+      handleMedicineAlarm(currentMillis);
+      break;
+    
+    case STATE_MEDICINE_DETAILS:
+      handleMedicineDetails(currentMillis);
+      break;
+    
+    case STATE_NOTES_DISPLAY:  // NEW: Handle notes display
+      handleNotesDisplay(currentMillis);
+      break;
+  }
+
+  // Update display periodically
+  if (currentMillis - lastDisplayUpdate >= DISPLAY_UPDATE_INTERVAL) {
+    updateCurrentDisplay();
+    lastDisplayUpdate = currentMillis;
+  }
+
+  // Check WiFi connection
+  checkWiFiConnection(currentMillis);
+
+  // Ping ESP8266 Slave periodically
+  pingSlaveDevice(currentMillis);
+
+  // Essential yield
+  yield();
+  delay(10);
+}
+
+// ========================================
+// 🔧 ESP8266 SLAVE COMMUNICATION FUNCTIONS
+// ========================================
+void initializeSlaveCommuncation() {
+  Serial.println("Initializing ESP8266 Slave UART communication...");
+  
+  // Initialize UART communication with ESP8266 Slave
+  SlaveSerial.begin(115200, SERIAL_8N1, SLAVE_TX_PIN, SLAVE_RX_PIN);
+  
+  delay(1000); // Allow slave to initialize
+  
+  // Send initial ping to establish connection
+  SlaveSerial.println(CMD_PING);
+  
+  Serial.printf("UART initialized - RX: GPIO%d, TX: GPIO%d\n", SLAVE_TX_PIN, SLAVE_RX_PIN);
+  Serial.println("ESP8266 Slave communication ready");
+}
+
+void handleSlaveCommuncation() {
+  // Check for messages from ESP8266 Slave
+  while (SlaveSerial.available()) {
+    String message = SlaveSerial.readStringUntil('\n');
+    message.trim();
+    
+    if (message.length() > 0) {
+      processSlaveMessage(message);
+    }
+  }
+  
+  // Check slave connection status (15 second timeout)
+  if (slaveConnected && (millis() - lastSlaveHeartbeat > 15000)) {
+    slaveConnected = false;
+    Serial.println("WARNING: ESP8266 Slave connection lost");
+  }
+}
+
+void processSlaveMessage(String message) {
+  Serial.printf("Slave message: %s\n", message.c_str());
+  
+  if (message == "BUTTON_6") {
+    handleEnhancedButtonPress(6);
+  } 
+  else if (message == "BUTTON_7") {
+    handleEnhancedButtonPress(7);
+  } 
+  else if (message == "BUTTON_8") {
+    handleEnhancedButtonPress(8);
+  } 
+  else if (message == "HEARTBEAT") {
+    lastSlaveHeartbeat = millis();
+    if (!slaveConnected) {
+      slaveConnected = true;
+      Serial.println("ESP8266 Slave connected");
+    }
+  } 
+  else if (message == "SLAVE_READY") {
+    slaveConnected = true;
+    lastSlaveHeartbeat = millis();
+    Serial.println("ESP8266 Slave ready and connected");
+  }
+  else if (message == "PONG") {
+    lastSlaveHeartbeat = millis();
+    slaveConnected = true;
+  }
+  else if (message.startsWith("STATUS_OK")) {
+    processSlaveStatus(message);
+  }
+  else if (message.startsWith("ERROR")) {
+    Serial.printf("Slave error: %s\n", message.c_str());
+  }
+}
+
+void processSlaveStatus(String statusMessage) {
+  // Parse slave status response
+  Serial.printf("Slave status: %s\n", statusMessage.c_str());
+  lastSlaveHeartbeat = millis();
+  slaveConnected = true;
+}
+
+void sendToSlave(String command) {
+  if (SlaveSerial) {
+    SlaveSerial.println(command);
+    Serial.printf("Sent to slave: %s\n", command.c_str());
+  } else {
+    Serial.printf("Cannot send to slave: %s (UART not ready)\n", command.c_str());
+  }
+}
+
+void pingSlaveDevice(unsigned long currentMillis) {
+  if (currentMillis - lastSlavePing >= SLAVE_PING_INTERVAL) {
+    sendToSlave(CMD_PING);
+    lastSlavePing = currentMillis;
+  }
+}
+
+// ========================================
+// 🔊 ENHANCED BUZZER CONTROL (VIA ESP8266)
+// ========================================
+void buzzerBeep() {
+  if (slaveConnected) {
+    sendToSlave(CMD_BUZZER_ON);
+    delay(100);
+    sendToSlave(CMD_BUZZER_OFF);
+    slaveBuzzerActive = false;
+  } else {
+    Serial.println("Cannot beep: ESP8266 Slave not connected");
+  }
+}
+
+void startSlaveBuzzer() {
+  if (slaveConnected) {
+    sendToSlave(CMD_BUZZER_ON);
+    slaveBuzzerActive = true;
+    Serial.println("Slave buzzer activated");
+  }
+}
+
+void stopSlaveBuzzer() {
+  if (slaveConnected) {
+    sendToSlave(CMD_BUZZER_OFF);
+    slaveBuzzerActive = false;
+    Serial.println("Slave buzzer deactivated");
+  }
+}
+
+// ========================================
+// 💡 ENHANCED LED CONTROL (8 COMPARTMENTS)
+// ========================================
+void setCompartmentLED(int compartment, bool state) {
+  if (compartment >= 1 && compartment <= 5) {
+    // Local compartments (1-5) - direct control
+    int ledIndex = compartment - 1;
+    digitalWrite(LED_PINS[ledIndex], state ? HIGH : LOW);
+    Serial.printf("Local LED %d (Compartment %d): %s\n", 
+                  ledIndex, compartment, state ? "ON" : "OFF");
+  }
+  else if (compartment >= 6 && compartment <= 8 && slaveConnected) {
+    // Slave compartments (6-8) - via UART
+    String command = state ? "LED_ON_" : "LED_OFF_";
+    command += String(compartment);
+    sendToSlave(command);
+    
+    int slaveIndex = compartment - 6;
+    slaveLEDStates[slaveIndex] = state;
+    
+    Serial.printf("Slave LED (Compartment %d): %s\n", 
+                  compartment, state ? "ON" : "OFF");
+  }
+  else {
+    Serial.printf("Invalid compartment %d or slave not connected\n", compartment);
+  }
+}
+
+void turnOffAllLEDs() {
+  // Turn off local LEDs (compartments 1-5)
+  for (int i = 0; i < 5; i++) {
+    digitalWrite(LED_PINS[i], LOW);
+  }
+  
+  // Turn off slave LEDs (compartments 6-8)
+  if (slaveConnected) {
+    sendToSlave(CMD_LED_OFF_6);
+    sendToSlave(CMD_LED_OFF_7);
+    sendToSlave(CMD_LED_OFF_8);
+    
+    for (int i = 0; i < 3; i++) {
+      slaveLEDStates[i] = false;
+    }
+  }
+  
+  Serial.println("All LEDs (1-8) turned OFF");
+}
+
+// ========================================
+// 🎬 STARTUP SEQUENCE IMPLEMENTATION
+// ========================================
+void handleStartupMedBoxDisplay(unsigned long currentMillis) {
+  if (currentMillis - stateChangeTime >= STARTUP_MEDBOX_DISPLAY) {
+    // Start WiFi connection
+    connectToWiFi();
+    initializeTime();
+    
+    // Transition to status display
+    currentState = STATE_STARTUP_STATUS;
+    stateChangeTime = currentMillis;
+    Serial.println("Transitioning to enhanced connection status display");
+  }
+}
+
+void handleStartupStatusDisplay(unsigned long currentMillis) {
+  if (currentMillis - stateChangeTime >= STARTUP_STATUS_DISPLAY) {
+    // Load saved medicines from EEPROM
+    loadMedicinesFromEEPROM();
+    
+    // Immediate sync with enhanced server
+    if (wifiConnected) {
+      syncWithEnhancedServer();
+    }
+    
+    // Transition to normal operation
+    currentState = STATE_NORMAL_OPERATION;
+    stateChangeTime = currentMillis;
+    Serial.println("Transitioning to enhanced normal operation");
+  }
+}
+
+void handleNormalOperation(unsigned long currentMillis) {
+  // Sync with enhanced server every 30 seconds
+  if (wifiConnected && (currentMillis - lastSyncTime >= SYNC_INTERVAL)) {
+    syncWithEnhancedServer();
+    lastSyncTime = currentMillis;
+  }
+
+  // Check for alarm activation
+  checkForNewAlarms(currentMillis);
+  
+  // Check for retry scheduling
+  checkRetryScheduling(currentMillis);
+}
+
+void handleMedicineAlarm(unsigned long currentMillis) {
+  // Check for 5-minute timeout
+  if (currentMillis - alarmStartTime >= ALARM_DURATION) {
+    handleAlarmTimeout();
+    return;
+  }
+
+  // Handle buzzer (every 1 second) - now via ESP8266
+  if (currentMillis - lastBuzzerTime >= BUZZER_BEEP_INTERVAL) {
+    buzzerBeep();
+    lastBuzzerTime = currentMillis;
+  }
+}
+
+void handleMedicineDetails(unsigned long currentMillis) {
+  // Show notes if available after medicine is taken
+  if (lastTakenMedicine.notes.length() > 0 && !showingNotes) {
+    currentNotes = lastTakenMedicine.notes;
+    currentMedicineName = lastTakenMedicine.name;
+    showingNotes = true;
+    notesDisplayStartTime = currentMillis;
+    currentState = STATE_NOTES_DISPLAY;
+    Serial.println("Showing doctor's instructions");
+    return;
+  }
+
+  // Auto return to normal operation after 10 seconds if no activity
+  if (currentMillis - medicineDetailsStartTime >= 10000) {
+    if (!alarmActive) {
+      currentState = STATE_NORMAL_OPERATION;
+      stateChangeTime = currentMillis;
+    } else {
+      currentState = STATE_MEDICINE_ALARM;
+    }
+  }
+}
+
+// NEW: Handle notes display state
+void handleNotesDisplay(unsigned long currentMillis) {
+  // Show notes for specified time
+  if (currentMillis - notesDisplayStartTime >= NOTES_DISPLAY_TIME) {
+    showingNotes = false;
+    currentNotes = "";
+    
+    if (!alarmActive) {
+      currentState = STATE_NORMAL_OPERATION;
+      stateChangeTime = currentMillis;
+    } else {
+      currentState = STATE_MEDICINE_ALARM;
+    }
+    Serial.println("Notes display timeout - returning to operation");
+  }
+}
+
+// ========================================
+// 🔧 HARDWARE INITIALIZATION (Enhanced)
+// ========================================
+void initializeHardware() {
+  Serial.println("Initializing enhanced hardware...");
+
+  // Initialize LED pins (compartments 1-5 only)
+  for (int i = 0; i < 5; i++) {
+    pinMode(LED_PINS[i], OUTPUT);
+    digitalWrite(LED_PINS[i], LOW);
+  }
+
+  // Initialize button pins (compartments 1-5 only)
+  for (int i = 0; i < 5; i++) {
+    pinMode(BUTTON_PINS[i], INPUT_PULLUP);
+  }
+
+  Serial.println("Enhanced hardware initialized - Master compartments 1-5");
+  Serial.println("Buzzer moved to ESP8266 Slave");
+}
+
+// ========================================
+// 📺 ENHANCED DISPLAY FUNCTIONS - IMPROVED v6.0
+// ========================================
+void initializeDisplay() {
+  Serial.println("Initializing enhanced OLED display...");
+
+  Wire.begin(SDA_PIN, SCL_PIN);
+  delay(100);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS)) {
+    Serial.println("OLED allocation failed");
+    displayReady = false;
+    return;
+  }
+
+  displayReady = true;
+  display.setTextColor(SSD1306_WHITE);
+  Serial.println("Enhanced OLED display ready");
+}
+
+void updateCurrentDisplay() {
+  switch (currentState) {
+    case STATE_STARTUP_MEDBOX:
+      updateStartupMedBoxDisplay();
+      break;
+    case STATE_STARTUP_STATUS:
+      updateStartupStatusDisplay();
+      break;
+    case STATE_NORMAL_OPERATION:
+      updateNormalOperationDisplay();
+      break;
+    case STATE_MEDICINE_ALARM:
+      updateMedicineAlarmDisplay();
+      break;
+    case STATE_MEDICINE_DETAILS:
+      updateMedicineDetailsDisplay();
+      break;
+    case STATE_NOTES_DISPLAY:
+      updateNotesDisplay();
+      break;
+  }
+}
+
+// IMPROVED: Clean startup display without problematic characters
+void updateStartupMedBoxDisplay() {
+  if (!displayReady) return;
+
+  display.clearDisplay();
+  
+  // Main title - centered
+  display.setTextSize(2);
+  display.setCursor(15, 15);
+  display.println("MedBox");
+  
+  // Version info - centered  
+  display.setTextSize(1);
+  display.setCursor(20, 40);
+  display.println("Master-Slave v6.0");
+  
+  // 8-compartment indicator
+  display.setCursor(25, 52);
+  display.println("8 Compartments");
+
+  display.display();
+}
+
+// IMPROVED: Clean status display with organized layout
+void updateStartupStatusDisplay() {
+  if (!displayReady) return;
+
+  display.clearDisplay();
+  display.setTextSize(1);
+  
+  // Header
+  display.setCursor(0, 0);
+  display.println("MedBox Master-Slave");
+  
+  // Draw separator line
+  display.drawLine(0, 10, 128, 10, SSD1306_WHITE);
+  
+  // Connection status - organized
+  display.setCursor(0, 15);
+  display.print("WiFi: ");
+  display.println(wifiConnected ? "CONNECTED" : "CONNECTING...");
+  
+  display.setCursor(0, 25);
+  display.print("Server: ");
+  display.println(serverConnected ? "v7.0 Ready" : "CHECKING...");
+  
+  display.setCursor(0, 35);
+  display.print("Time: ");
+  display.println(timeSync ? "SYNCED" : "SYNCING...");
+  
+  display.setCursor(0, 45);
+  display.print("Slave: ");
+  display.println(slaveConnected ? "CONNECTED" : "CONNECTING...");
+  
+  // Status footer
+  display.setCursor(0, 55);
+  display.println("8-Compartment Ready...");
+
+  display.display();
+}
+
+// IMPROVED: Well-organized normal operation display with 8-compartment support
+void updateNormalOperationDisplay() {
+  if (!displayReady) return;
+
+  display.clearDisplay();
+  display.setTextSize(1);
+
+  // Current time - large and prominent
+  if (timeSync) {
+    time_t now;
+    time(&now);
+    localtime_r(&now, &currentTime);
+    
+    // Large time display
+    display.setTextSize(2);
+    display.setCursor(15, 0);
+    display.printf("%02d:%02d:%02d",
+                   currentTime.tm_hour,
+                   currentTime.tm_min,
+                   currentTime.tm_sec);
+    
+    // Date below time
+    display.setTextSize(1);
+    display.setCursor(0, 18);
+    const char* days[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    display.printf("%s %s %d, %d",
+                   days[currentTime.tm_wday],
+                   months[currentTime.tm_mon],
+                   currentTime.tm_mday,
+                   currentTime.tm_year + 1900);
+  } else {
+    display.setTextSize(2);
+    display.setCursor(30, 0);
+    display.println("--:--:--");
+    display.setTextSize(1);
+    display.setCursor(0, 18);
+    display.println("Time: Syncing...");
+  }
+
+  // Separator line
+  display.drawLine(0, 28, 128, 28, SSD1306_WHITE);
+
+  // System status line with slave status
+  display.setCursor(0, 32);
+  display.printf("WiFi:%s Srv:%s Slv:%s",
+                wifiConnected ? "OK" : "NO",
+                serverConnected ? "v7" : "NO",
+                slaveConnected ? "OK" : "NO");
+
+  // Medicine information
+  display.setCursor(0, 42);
+  if (medicineCount > 0) {
+    Medicine* nextMed = getNextPendingMedicine();
+    if (nextMed != nullptr) {
+      display.println("Next Medicine:");
+      display.setCursor(0, 52);
+      display.printf("Time: %s", nextMed->scheduled_time.c_str());
+      display.setCursor(0, 60);
+      
+      // Truncate long medicine names properly
+      String medName = nextMed->name;
+      if (medName.length() > 12) {
+        medName = medName.substring(0, 9) + "...";
+      }
+      display.printf("%s C%d (%d pills)",
+                    medName.c_str(),
+                    nextMed->compartment_number,
+                    nextMed->dosage_quantity);
+      
+      // Show notes indicator if available
+      if (nextMed->notes.length() > 0) {
+        display.setCursor(120, 60);
+        display.print("N");  // Notes available indicator
+      }
+    } else {
+      display.println("All doses complete!");
+      display.setCursor(0, 52);
+      display.printf("Today taken: %d", dailyDosesTaken);
+    }
+  } else {
+    display.println("No medicines today");
+    display.setCursor(0, 52);
+    display.printf("Managed: %d", totalMedicinesManaged);
+  }
+
+  display.display();
+}
+
+// IMPROVED: Clear alarm display with proper organization (8-compartment support)
+void updateMedicineAlarmDisplay() {
+  if (!displayReady) return;
+
+  display.clearDisplay();
+  display.setTextSize(1);
+
+  // Alert header - prominent
+  display.setTextSize(1);
+  display.setCursor(15, 0);
+  display.println("*** MEDICINE TIME ***");
+  
+  // Separator
+  display.drawLine(0, 12, 128, 12, SSD1306_WHITE);
+
+  // Find and display active medicine
+  bool foundActive = false;
+  display.setTextSize(1);
+  for (int i = 0; i < 8; i++) { // NOW SUPPORTS 8 COMPARTMENTS
+    if (compartmentAlarms[i]) {
+      Medicine* med = getMedicineById(activeMedicineIds[i]);
+      if (med != nullptr) {
+        foundActive = true;
+        
+        // Medicine name (truncated if needed)
+        display.setCursor(0, 16);
+        display.print("Medicine: ");
+        String medName = med->name;
+        if (medName.length() > 14) {
+          medName = medName.substring(0, 11) + "...";
+        }
+        display.println(medName);
+        
+        // Compartment and dosage
+        display.setCursor(0, 26);
+        display.printf("Compartment: %d", i + 1);
+        display.setCursor(0, 36);
+        display.printf("Take: %d pill%s", 
+                      med->dosage_quantity,
+                      med->dosage_quantity > 1 ? "s" : "");
+        
+        // Notes indicator
+        if (med->notes.length() > 0) {
+          display.setCursor(0, 46);
+          display.println("Has instructions");
+        }
+        break;
+      }
+    }
+  }
+
+  if (!foundActive) {
+    display.setCursor(0, 20);
+    display.println("Error: No active medicine");
+  }
+
+  // Countdown timer at bottom
+  unsigned long elapsed = millis() - alarmStartTime;
+  unsigned long remaining = ALARM_DURATION - elapsed;
+  int minutes = remaining / 60000;
+  int seconds = (remaining % 60000) / 1000;
+
+  display.setCursor(0, 54);
+  display.printf("Timeout: %d:%02d", minutes, seconds);
+  display.setCursor(70, 54);
+  display.println("Press button");
+
+  display.display();
+}
+
+// IMPROVED: Clean medicine details display
+void updateMedicineDetailsDisplay() {
+  if (!displayReady) return;
+
+  display.clearDisplay();
+  display.setTextSize(1);
+
+  // Success header
+  display.setCursor(20, 0);
+  display.println("MEDICINE TAKEN");
+  
+  // Separator
+  display.drawLine(0, 12, 128, 12, SSD1306_WHITE);
+
+  // Medicine details
+  display.setCursor(0, 16);
+  display.print("Medicine: ");
+  String medName = lastTakenMedicine.name;
+  if (medName.length() > 14) {
+    display.setCursor(0, 26);
+    display.println(medName.substring(0, 21));
+  } else {
+    display.println(medName);
+  }
+
+  display.setCursor(0, 34);
+  display.printf("Pills taken: %d", lastTakenMedicine.dosage_quantity);
+
+  display.setCursor(0, 44);
+  display.printf("Compartment: %d", lastTakenMedicine.compartment_number);
+
+  // Time taken
+  time_t now = time(nullptr);
+  struct tm* timeInfo = localtime(&now);
+  display.setCursor(0, 54);
+  display.printf("Time: %02d:%02d", timeInfo->tm_hour, timeInfo->tm_min);
+
+  // Success message
+  display.setCursor(70, 54);
+  display.println("Great job!");
+
+  // Show if more medicines are pending
+  if (alarmActive) {
+    int remaining = 0;
+    for (int i = 0; i < 8; i++) { // CHECK ALL 8 COMPARTMENTS
+      if (compartmentAlarms[i]) remaining++;
+    }
+    
+    if (remaining > 0) {
+      display.setCursor(0, 62);
+      display.printf("%d more dose%s", remaining, remaining > 1 ? "s" : "");
+    }
+  }
+
+  // Notes indicator
+  if (lastTakenMedicine.notes.length() > 0) {
+    display.setCursor(70, 44);
+    display.println("Showing notes...");
+  }
+
+  display.display();
+}
+
+// IMPROVED: Clean notes display with proper text wrapping
+void updateNotesDisplay() {
+  if (!displayReady) return;
+
+  display.clearDisplay();
+  display.setTextSize(1);
+
+  // Header
+  display.setCursor(0, 0);
+  display.println("DOCTOR'S INSTRUCTIONS");
+  
+  // Separator
+  display.drawLine(0, 10, 128, 10, SSD1306_WHITE);
+
+  // Medicine name
+  display.setCursor(0, 14);
+  display.print("For: ");
+  String medName = currentMedicineName;
+  if (medName.length() > 16) {
+    medName = medName.substring(0, 13) + "...";
+  }
+  display.println(medName);
+
+  // Notes content - properly wrapped
+  String notes = currentNotes;
+  int yPos = 26;
+  int maxCharsPerLine = 21;
+  int maxLines = 3;
+  int currentLine = 0;
+
+  while (notes.length() > 0 && currentLine < maxLines && yPos < 50) {
+    String line;
+    
+    if (notes.length() <= maxCharsPerLine) {
+      line = notes;
+      notes = "";
+    } else {
+      // Find last space within character limit
+      int spaceIndex = notes.lastIndexOf(' ', maxCharsPerLine);
+      if (spaceIndex > 0 && spaceIndex < maxCharsPerLine) {
+        line = notes.substring(0, spaceIndex);
+        notes = notes.substring(spaceIndex + 1);
+      } else {
+        // No space found, force break
+        line = notes.substring(0, maxCharsPerLine);
+        notes = notes.substring(maxCharsPerLine);
+      }
+    }
+    
+    display.setCursor(0, yPos);
+    display.println(line);
+    yPos += 8;
+    currentLine++;
+  }
+
+  // Show if there are more notes
+  if (notes.length() > 0) {
+    display.setCursor(0, yPos);
+    display.println("...(more)");
+  }
+
+  // Countdown timer
+  unsigned long elapsed = millis() - notesDisplayStartTime;
+  unsigned long remaining = NOTES_DISPLAY_TIME - elapsed;
+  int secondsLeft = remaining / 1000;
+
+  display.setCursor(0, 56);
+  display.printf("Time left: %ds", secondsLeft);
+
+  display.display();
+}
+
+// ========================================
+// 🌐 ENHANCED CONNECTIVITY & SYNC
+// ========================================
+void connectToWiFi() {
+  Serial.println("Connecting to WiFi for enhanced backend...");
+  Serial.printf("SSID: %s\n", WIFI_SSID);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  int attempts = 0;
+  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
+    delay(500);
+    Serial.print(".");
+    attempts++;
+    yield();
+  }
+
+  wifiConnected = (WiFi.status() == WL_CONNECTED);
+
+  if (wifiConnected) {
+    Serial.println();
+    Serial.println("WiFi connected to enhanced system");
+    Serial.printf("IP Address: %s\n", WiFi.localIP().toString().c_str());
+    Serial.printf("Gateway: %s\n", WiFi.gatewayIP().toString().c_str());
+    Serial.printf("Signal Strength: %d dBm\n", WiFi.RSSI());
+  } else {
+    Serial.println();
+    Serial.println("WiFi connection failed");
+  }
+}
+
+void checkWiFiConnection(unsigned long currentMillis) {
+  if (!wifiConnected && (currentMillis - lastWifiRetry >= 30000)) {
+    Serial.println("Attempting WiFi reconnection for enhanced features...");
+    connectToWiFi();
+    lastWifiRetry = currentMillis;
+    wifiRetryCount++;
+  }
+}
+
+void initializeTime() {
+  if (!wifiConnected) return;
+
+  Serial.println("Synchronizing time with enhanced NTP...");
+
+  // IST timezone: UTC+5:30 = 19800 seconds
+  configTime(19800, 0, "pool.ntp.org", "time.nist.gov", "time.google.com");
+
+  int attempts = 0;
+  while (time(nullptr) < 1000000000L && attempts < 30) {
+    delay(500);
+    Serial.print(".");
+    attempts++;
+    yield();
+  }
+
+  timeSync = (time(nullptr) >= 1000000000L);
+
+  if (timeSync) {
+    time_t now = time(nullptr);
+    Serial.println();
+    Serial.printf("Time synchronized for enhanced features: %s", ctime(&now));
+  } else {
+    Serial.println();
+    Serial.println("Time sync failed - enhanced features may be limited");
+  }
+}
+
+// ========================================
+// 📡 ENHANCED SERVER COMMUNICATION
+// ========================================
+void syncWithEnhancedServer() {
+  if (!wifiConnected) {
+    Serial.println("WiFi not connected - skipping enhanced sync");
+    return;
+  }
+
+  Serial.println("Syncing with enhanced Flask server (v7.0)...");
+
+  HTTPClient http;
+  http.setTimeout(15000); // Increased timeout for enhanced data
+
+  // Enhanced logs endpoint with all new features
+  String url = String(SERVER_URL) + "/api/logs";
+  Serial.printf("Enhanced endpoint: %s\n", url.c_str());
+
+  http.begin(url);
+  http.addHeader("User-Agent", "MedBox-ESP32-Master-v6.0");
+  http.addHeader("Accept", "application/json");
+
+  int statusCode = http.GET();
+  Serial.printf("HTTP Status: %d\n", statusCode);
+
+  if (statusCode == 200) {
+    serverConnected = true;
+    String response = http.getString();
+    Serial.printf("Enhanced response length: %d bytes\n", response.length());
+    
+    if (response.length() > 0) {
+      parseEnhancedMedicineData(response);
+    } else {
+      Serial.println("Empty response from enhanced server");
+    }
+  } else if (statusCode > 0) {
+    serverConnected = false;
+    Serial.printf("Enhanced server HTTP Error: %d\n", statusCode);
+    String errorResponse = http.getString();
+    if (errorResponse.length() > 0) {
+      Serial.printf("Error details: %s\n", errorResponse.c_str());
+    }
+  } else {
+    serverConnected = false;
+    Serial.printf("Enhanced server connection failed: %s\n", http.errorToString(statusCode).c_str());
+  }
+
+  http.end();
+  yield();
+}
+
+void parseEnhancedMedicineData(String jsonData) {
+  Serial.println("Parsing enhanced medicine data with all new features...");
+
+  // Increased JSON buffer for enhanced data
+  DynamicJsonDocument doc(12288); // 12KB for enhanced features
+  DeserializationError error = deserializeJson(doc, jsonData);
+
+  if (error) {
+    Serial.printf("Enhanced JSON parse error: %s\n", error.c_str());
+    Serial.printf("Data preview: %s...\n", jsonData.substring(0, 200).c_str());
+    return;
+  }
+
+  // Clear current medicines
+  medicineCount = 0;
+  totalMedicinesManaged = 0;
+
+  JsonArray medicines = doc.as<JsonArray>();
+  Serial.printf("Processing %d enhanced medicine records...\n", medicines.size());
+
+  // Get today's date for filtering
+  String today = "";
+  if (timeSync) {
+    time_t now;
+    time(&now);
+    struct tm timeInfo;
+    localtime_r(&now, &timeInfo);
+    char dateStr[12];
+    sprintf(dateStr, "%04d-%02d-%02d",
+            timeInfo.tm_year + 1900,
+            timeInfo.tm_mon + 1,
+            timeInfo.tm_mday);
+    today = String(dateStr);
+  }
+
+  Serial.printf("Today's date: %s\n", today.c_str());
+
+  // Count daily doses taken for analytics
+  dailyDosesTaken = 0;
+
+  for (JsonObject medicine : medicines) {
+    if (medicineCount >= 30) {
+      Serial.println("Enhanced medicine buffer full, stopping parse");
+      break;
+    }
+    
+    // Enhanced JSON parsing with new fields
+    String scheduled_date = medicine["scheduled_date"].as<String>();
+    String status = medicine["status"].as<String>();
+    
+    // Count total medicines managed
+    totalMedicinesManaged++;
+    
+    // Count today's taken doses for display
+    if (today.length() > 0 && scheduled_date == today && status == "taken") {
+      dailyDosesTaken++;
+    }
+    
+    // Only process today's medicines that are pending for alarm system
+    if (today.length() > 0 && scheduled_date != today) {
+      continue; // Skip medicines not for today for alarm purposes
+    }
+    
+    // Only process pending medicines for alarm system
+    if (status != "pending") {
+      continue; // Skip non-pending medicines for alarms
+    }
+    
+    // Enhanced medicine data parsing - NOW SUPPORTS 8 COMPARTMENTS
+    currentMedicines[medicineCount].id = medicine["id"];
+    currentMedicines[medicineCount].name = medicine["medicine"].as<String>();
+    currentMedicines[medicineCount].scheduled_date = scheduled_date;
+    currentMedicines[medicineCount].scheduled_time = medicine["scheduled_time"].as<String>();
+    currentMedicines[medicineCount].dosage_quantity = medicine["dosage_quantity"];
+    currentMedicines[medicineCount].compartment_number = medicine["compartment_number"]; // 1-8
+    currentMedicines[medicineCount].status = status;
+    currentMedicines[medicineCount].retry_count = medicine.containsKey("retry_count") ?
+                                                 medicine["retry_count"] : 0;
+    currentMedicines[medicineCount].is_retry = medicine.containsKey("is_retry") ?
+                                              medicine["is_retry"] : false;
+    currentMedicines[medicineCount].taken_time = medicine.containsKey("taken_time") ?
+                                                medicine["taken_time"].as<String>() : "";
+    currentMedicines[medicineCount].missed_time = medicine.containsKey("missed_time") ?
+                                                 medicine["missed_time"].as<String>() : "";
+    
+    // NEW: Parse notes field for doctor's instructions
+    currentMedicines[medicineCount].notes = medicine.containsKey("notes") ?
+                                           medicine["notes"].as<String>() : "";
+    
+    Serial.printf("Enhanced: %s at %s (C%d) - ID:%d",
+                  currentMedicines[medicineCount].name.c_str(),
+                  currentMedicines[medicineCount].scheduled_time.c_str(),
+                  currentMedicines[medicineCount].compartment_number,
+                  currentMedicines[medicineCount].id);
+    
+    // Log if medicine has notes
+    if (currentMedicines[medicineCount].notes.length() > 0) {
+      Serial.printf(" Notes: %s", currentMedicines[medicineCount].notes.substring(0, 30).c_str());
+      if (currentMedicines[medicineCount].notes.length() > 30) {
+        Serial.print("...");
+      }
+    }
+    Serial.println();
+    
+    medicineCount++;
+    yield();
+  }
+
+  // Save enhanced data to EEPROM
+  saveEnhancedMedicinesToEEPROM();
+
+  Serial.printf("Enhanced sync complete: %d pending medicines for today\n", medicineCount);
+  Serial.printf("Analytics: %d total medicines managed, %d taken today\n", totalMedicinesManaged, dailyDosesTaken);
+}
+
+// ========================================
+// 🚨 ENHANCED ALARM SYSTEM (8 COMPARTMENTS)
+// ========================================
+void checkForNewAlarms(unsigned long currentMillis) {
+  if (!timeSync || medicineCount == 0 || alarmActive) return;
+
+  time_t now;
+  time(&now);
+  localtime_r(&now, &currentTime);
+
+  // Format current time: HH:MM
+  char currentTimeStr[6];
+  sprintf(currentTimeStr, "%02d:%02d", currentTime.tm_hour, currentTime.tm_min);
+
+  // Check each medicine for exact time match
+  for (int i = 0; i < medicineCount; i++) {
+    if (currentMedicines[i].status != "pending") continue;
+    
+    // Compare only HH:MM part
+    String scheduledTime = currentMedicines[i].scheduled_time;
+    if (scheduledTime.length() >= 5) {
+      String scheduledMinute = scheduledTime.substring(0, 5);
+      
+      if (scheduledMinute == String(currentTimeStr)) {
+        Serial.printf("ENHANCED ALARM TRIGGER: %s at %s\n",
+                      currentMedicines[i].name.c_str(),
+                      scheduledMinute.c_str());
+        if (currentMedicines[i].notes.length() > 0) {
+          Serial.printf("Medicine has instructions: %s\n", currentMedicines[i].notes.c_str());
+        }
+        activateEnhancedAlarm(&currentMedicines[i]);
+        break; // Only activate one alarm at a time
+      }
+    }
+  }
+}
+
+void activateEnhancedAlarm(Medicine* medicine) {
+  Serial.printf("ENHANCED ALARM ACTIVATED: %s (C%d)\n",
+                medicine->name.c_str(), medicine->compartment_number);
+  if (medicine->notes.length() > 0) {
+    Serial.printf("Will show notes: %s\n", medicine->notes.c_str());
+  }
+
+  // Set alarm state
+  alarmActive = true;
+  alarmStartTime = millis();
+  lastBuzzerTime = 0;
+
+  // Clear previous compartment states - ALL 8 COMPARTMENTS
+  for (int i = 0; i < 8; i++) {
+    compartmentAlarms[i] = false;
+    activeMedicineIds[i] = -1;
+  }
+  
+  // Turn off all LEDs (both local and slave)
+  turnOffAllLEDs();
+
+  // Find all medicines scheduled for this exact time
+  String alarmTime = medicine->scheduled_time.substring(0, 5); // HH:MM
+
+  Serial.printf("Enhanced search for medicines at %s\n", alarmTime.c_str());
+
+  for (int i = 0; i < medicineCount; i++) {
+    if (currentMedicines[i].status == "pending" &&
+        currentMedicines[i].scheduled_time.substring(0, 5) == alarmTime) {
+      
+      int compartment = currentMedicines[i].compartment_number; // 1-8
+      int compartmentIndex = compartment - 1; // 0-7
+      
+      if (compartmentIndex >= 0 && compartmentIndex < 8) {
+        compartmentAlarms[compartmentIndex] = true;
+        activeMedicineIds[compartmentIndex] = currentMedicines[i].id;
+        
+        // Turn on LED for appropriate compartment
+        setCompartmentLED(compartment, true);
+        
+        Serial.printf("Enhanced LED ON: Compartment %d (ID:%d)\n",
+                      compartment, currentMedicines[i].id);
+        
+        // Log enhanced information
+        if (currentMedicines[i].notes.length() > 0) {
+          Serial.printf("C%d has instructions ready\n", compartment);
+        }
+      }
+    }
+  }
+
+  // Switch to enhanced alarm state
+  currentState = STATE_MEDICINE_ALARM;
+  Serial.println("State changed to ENHANCED_MEDICINE_ALARM");
+}
+
+void handleAlarmTimeout() {
+  Serial.println("Enhanced 5-minute timeout reached - marking remaining as missed");
+
+  // Enhanced missed dose handling with analytics tracking
+  consecutiveMissedDoses++;
+
+  for (int i = 0; i < 8; i++) { // CHECK ALL 8 COMPARTMENTS
+    if (compartmentAlarms[i] && activeMedicineIds[i] != -1) {
+      Medicine* med = getMedicineById(activeMedicineIds[i]);
+      if (med != nullptr) {
+        Serial.printf("Enhanced timeout: %s (C%d)\n", med->name.c_str(), i + 1);
+        markEnhancedMedicineAsMissed(med);
+        scheduleRetry(med);
+      }
+    }
+  }
+
+  stopEnhancedAlarm();
+}
+
+void stopEnhancedAlarm() {
+  Serial.println("Stopping enhanced alarm");
+
+  alarmActive = false;
+
+  // Turn off all LEDs and clear states - ALL 8 COMPARTMENTS
+  turnOffAllLEDs();
+  for (int i = 0; i < 8; i++) {
+    compartmentAlarms[i] = false;
+    activeMedicineIds[i] = -1;
+  }
+
+  // Turn off buzzer via ESP8266
+  stopSlaveBuzzer();
+
+  // Return to normal operation
+  currentState = STATE_NORMAL_OPERATION;
+  stateChangeTime = millis();
+
+  // Immediate enhanced sync to get updated data
+  if (wifiConnected) {
+    syncWithEnhancedServer();
+  }
+}
+
+// ========================================
+// 🔘 ENHANCED BUTTON HANDLING (8 COMPARTMENTS)
+// ========================================
+void handleButtons() {
+  // Handle local buttons (compartments 1-5)
+  for (int i = 0; i < 5; i++) {
+    bool currentButtonState = !digitalRead(BUTTON_PINS[i]); // Inverted due to pull-up
+    
+    // Enhanced button press detection with debouncing
+    if (currentButtonState && !buttonStates[i]) {
+      if (millis() - lastButtonPress[i] > 300) { // 300ms debounce
+        handleEnhancedButtonPress(i + 1); // Compartments 1-5
+        lastButtonPress[i] = millis();
+      }
+    }
+    
+    buttonStates[i] = currentButtonState;
+    yield();
+  }
+  
+  // Note: Buttons 6-8 are handled by ESP8266 Slave and sent via UART
+}
+
+void handleEnhancedButtonPress(int compartment) {
+  Serial.printf("Enhanced button pressed: Compartment %d\n", compartment);
+
+  int compartmentIndex = compartment - 1; // Convert to 0-7 index
+
+  if (alarmActive && compartmentIndex < 8 && compartmentAlarms[compartmentIndex]) {
+    // Enhanced medicine taken during alarm
+    int medicineId = activeMedicineIds[compartmentIndex];
+    Medicine* med = getMedicineById(medicineId);
+    
+    if (med != nullptr) {
+      Serial.printf("Enhanced medicine taken: %s (C%d) - ID:%d\n",
+                    med->name.c_str(), compartment, medicineId);
+      
+      // Log enhanced analytics data
+      consecutiveMissedDoses = 0; // Reset missed dose counter
+      lastSuccessfulDose = millis();
+      dailyDosesTaken++;
+      
+      // Turn off LED immediately
+      setCompartmentLED(compartment, false);
+      compartmentAlarms[compartmentIndex] = false;
+      activeMedicineIds[compartmentIndex] = -1;
+      
+      // Store enhanced medicine details for display
+      lastTakenMedicine = *med;
+      
+      // Enhanced server communication with immediate sync
+      markEnhancedMedicineAsTaken(med);
+      
+      // Switch to enhanced medicine details display
+      currentState = STATE_MEDICINE_DETAILS;
+      medicineDetailsStartTime = millis();
+      showingMedicineDetails = true;
+      
+      // Check if all medicines taken
+      bool anyActive = false;
+      for (int i = 0; i < 8; i++) { // CHECK ALL 8 COMPARTMENTS
+        if (compartmentAlarms[i]) {
+          anyActive = true;
+          break;
+        }
+      }
+      
+      if (!anyActive) {
+        // All medicines taken - enhanced completion
+        Serial.println("Enhanced: All medicines taken!");
+        delay(2000); // Show success message briefly
+        stopEnhancedAlarm();
+      }
+    }
+  } else if (currentState == STATE_MEDICINE_DETAILS) {
+    // Enhanced button press during medicine details
+    if (alarmActive) {
+      currentState = STATE_MEDICINE_ALARM;
+    } else {
+      currentState = STATE_NORMAL_OPERATION;
+      stateChangeTime = millis();
+    }
+  } else if (currentState == STATE_NOTES_DISPLAY) {
+    // Enhanced notes display - skip to end
+    showingNotes = false;
+    currentNotes = "";
+    if (alarmActive) {
+      currentState = STATE_MEDICINE_ALARM;
+    } else {
+      currentState = STATE_NORMAL_OPERATION;
+      stateChangeTime = millis();
+    }
+    Serial.println("Notes display skipped by user");
+  } else {
+    Serial.printf("Enhanced button press ignored - not in alarm state (State: %d)\n", currentState);
+  }
+}
+
+// ========================================
+// 📡 ENHANCED SERVER COMMUNICATION ENDPOINTS
+// ========================================
+void markEnhancedMedicineAsTaken(Medicine* medicine) {
+  if (!wifiConnected || !serverConnected) {
+    Serial.printf("Cannot mark taken - no enhanced server connection (WiFi:%d, Server:%d)\n",
+                  wifiConnected, serverConnected);
+    return;
+  }
+
+  Serial.printf("Enhanced marking medicine as taken: ID %d\n", medicine->id);
+  if (medicine->notes.length() > 0) {
+    Serial.printf("Medicine had instructions: %s\n", medicine->notes.c_str());
+  }
+
+  HTTPClient http;
+  String url = String(SERVER_URL) + "/api/logs/" + String(medicine->id) + "/taken";
+  Serial.printf("Enhanced POST to: %s\n", url.c_str());
+
+  http.begin(url);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("User-Agent", "MedBox-ESP32-Master-v6.0");
+  http.setTimeout(15000);
+
+  // Enhanced payload with analytics data
+  String payload = "{\"source\":\"arduino_master\",\"analytics_data\":{";
+  payload += "\"consecutive_missed_reset\":true,";
+  payload += "\"daily_doses_taken\":" + String(dailyDosesTaken) + ",";
+  payload += "\"notes_available\":" + String(medicine->notes.length() > 0 ? "true" : "false") + ",";
+  payload += "\"slave_connected\":" + String(slaveConnected ? "true" : "false");
+  payload += "}}";
+
+  int statusCode = http.POST(payload);
+
+  if (statusCode == 200) {
+    String response = http.getString();
+    Serial.printf("Enhanced server confirmed: Medicine %d taken\n", medicine->id);
+    Serial.printf("Enhanced response: %s\n", response.c_str());
+    medicine->status = "taken";
+    
+    // Enhanced immediate sync to refresh data and trigger backend processes
+    delay(1000);
+    syncWithEnhancedServer();
+    
+    // The backend now automatically:
+    // - Updates inventory
+    // - Checks for caregiver notifications
+    // - Updates analytics data
+    // - Monitors for emergency conditions
+    Serial.println("Enhanced backend processes triggered");
+    
+  } else {
+    Serial.printf("Enhanced server failed to mark taken: HTTP %d\n", statusCode);
+    if (statusCode > 0) {
+      String errorResponse = http.getString();
+      Serial.printf("Enhanced error response: %s\n", errorResponse.c_str());
+    }
+  }
+
+  http.end();
+}
+
+void markEnhancedMedicineAsMissed(Medicine* medicine) {
+  if (!wifiConnected || !serverConnected) {
+    Serial.printf("Cannot mark missed - no enhanced server connection\n");
+    return;
+  }
+
+  Serial.printf("Enhanced marking medicine as missed: ID %d\n", medicine->id);
+
+  HTTPClient http;
+  String url = String(SERVER_URL) + "/api/logs/" + String(medicine->id) + "/missed";
+
+  http.begin(url);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("User-Agent", "MedBox-ESP32-Master-v6.0");
+  http.setTimeout(15000);
+
+  // Enhanced payload with analytics data
+  String payload = "{\"source\":\"arduino_master\",\"analytics_data\":{";
+  payload += "\"consecutive_missed\":" + String(consecutiveMissedDoses) + ",";
+  payload += "\"timeout_reason\":\"5_minute_timeout\",";
+  payload += "\"slave_connected\":" + String(slaveConnected ? "true" : "false");
+  payload += "}}";
+
+  int statusCode = http.POST(payload);
+
+  if (statusCode == 200) {
+    Serial.printf("Enhanced server confirmed: Medicine %d missed\n", medicine->id);
+    medicine->status = "missed";
+    
+    // Enhanced immediate sync to get retry information
+    delay(1000);
+    syncWithEnhancedServer();
+    
+    // The enhanced backend now automatically:
+    // - Creates retry schedules
+    // - Sends caregiver notifications
+    // - Checks emergency thresholds
+    // - Updates analytics
+    Serial.println("Enhanced missed dose processing triggered");
+    
+  } else {
+    Serial.printf("Enhanced server failed to mark missed: HTTP %d\n", statusCode);
+  }
+
+  http.end();
+}
+
+// ========================================
+// 🔄 ENHANCED RETRY SYSTEM
+// ========================================
+void scheduleRetry(Medicine* originalMedicine) {
+  if (originalMedicine->retry_count >= MAX_RETRIES) {
+    Serial.printf("Enhanced: Max retries reached for: %s\n", originalMedicine->name.c_str());
+    return;
+  }
+
+  Serial.printf("Enhanced: Retry will be scheduled by server for: %s\n",
+                originalMedicine->name.c_str());
+
+  // Enhanced server handles retry scheduling automatically with all features:
+  // - Analytics tracking
+  // - Caregiver notifications
+  // - Emergency monitoring
+  // - Inventory considerations
+}
+
+void checkRetryScheduling(unsigned long currentMillis) {
+  // Enhanced retries are handled by the server and will appear in the next sync
+  // as new pending medicines with is_retry = true and enhanced data
+}
+
+// ========================================
+// 💾 ENHANCED EEPROM DATA PERSISTENCE
+// ========================================
+void saveEnhancedMedicinesToEEPROM() {
+  EEPROM.write(0, medicineCount);
+
+  int addr = 1;
+  for (int i = 0; i < medicineCount && addr < 450; i++) { // Leave more space
+    // Save enhanced medicine info for offline mode
+    EEPROM.write(addr++, currentMedicines[i].compartment_number); // NOW 1-8
+    EEPROM.write(addr++, currentMedicines[i].dosage_quantity);
+    EEPROM.write(addr++, currentMedicines[i].retry_count);
+    
+    // Save medicine ID (4 bytes)
+    int id = currentMedicines[i].id;
+    EEPROM.write(addr++, (id >> 24) & 0xFF);
+    EEPROM.write(addr++, (id >> 16) & 0xFF);
+    EEPROM.write(addr++, (id >> 8) & 0xFF);
+    EEPROM.write(addr++, id & 0xFF);
+    
+    // Save notes availability flag
+    EEPROM.write(addr++, currentMedicines[i].notes.length() > 0 ? 1 : 0);
+  }
+
+  // Save enhanced analytics data + slave status
+  EEPROM.write(450, dailyDosesTaken);
+  EEPROM.write(451, consecutiveMissedDoses);
+  EEPROM.write(452, slaveConnected ? 1 : 0);
+
+  EEPROM.commit();
+  Serial.printf("Enhanced: Saved %d medicines to EEPROM with analytics\n", medicineCount);
+}
+
+void loadMedicinesFromEEPROM() {
+  int savedCount = EEPROM.read(0);
+  if (savedCount > 0 && savedCount <= 30) {
+    Serial.printf("Enhanced: Found %d medicines in EEPROM\n", savedCount);
+    
+    // Load enhanced analytics data
+    dailyDosesTaken = EEPROM.read(450);
+    consecutiveMissedDoses = EEPROM.read(451);
+    bool savedSlaveStatus = EEPROM.read(452);
+    
+    Serial.printf("Enhanced: Restored analytics - Taken today: %d, Consecutive missed: %d\n",
+                  dailyDosesTaken, consecutiveMissedDoses);
+    Serial.printf("Previous slave status: %s\n", savedSlaveStatus ? "Connected" : "Disconnected");
+  }
+}
+
+// ========================================
+// 🛠️ ENHANCED UTILITY FUNCTIONS
+// ========================================
+Medicine* getNextPendingMedicine() {
+  Medicine* nextMed = nullptr;
+  String earliestTime = "25:00"; // Later than any valid time
+
+  for (int i = 0; i < medicineCount; i++) {
+    if (currentMedicines[i].status == "pending") {
+      if (currentMedicines[i].scheduled_time < earliestTime) {
+        earliestTime = currentMedicines[i].scheduled_time;
+        nextMed = &currentMedicines[i];
+      }
+    }
+  }
+
+  return nextMed;
+}
+
+Medicine* getMedicineById(int id) {
+  for (int i = 0; i < medicineCount; i++) {
+    if (currentMedicines[i].id == id) {
+      return &currentMedicines[i];
+    }
+  }
+  return nullptr;
+}
+
+// ========================================
+// 🎛️ ENHANCED SERIAL COMMANDS & DEBUGGING
+// ========================================
+void handleSerialCommands() {
+  if (Serial.available()) {
+    String command = Serial.readStringUntil('\n');
+    command.trim();
+    command.toLowerCase();
+    
+    if (command == "status") {
+      printEnhancedSystemStatus();
+    } else if (command == "test") {
+      testEnhancedAlarmSystem();
+    } else if (command == "stop") {
+      stopEnhancedAlarm();
+    } else if (command == "sync") {
+      syncWithEnhancedServer();
+    } else if (command == "time") {
+      printCurrentTime();
+    } else if (command == "medicines") {
+      printEnhancedMedicines();
+    } else if (command == "wifi") {
+      printEnhancedWiFiStatus();
+    } else if (command == "reconnect") {
+      connectToWiFi();
+    } else if (command == "analytics") {
+      printAnalyticsData();
+    } else if (command == "notes") {
+      testNotesDisplay();
+    } else if (command == "slave") {
+      printSlaveStatus();
+    } else if (command == "help") {
+      printEnhancedHelp();
+    } else if (command.startsWith("button ")) {
+      int comp = command.substring(7).toInt();
+      if (comp >= 1 && comp <= 8) { // NOW SUPPORTS 8 COMPARTMENTS
+        handleEnhancedButtonPress(comp);
+      }
+    } else if (command.startsWith("led ")) {
+      // Manual LED control for testing
+      String params = command.substring(4);
+      int spaceIndex = params.indexOf(' ');
+      if (spaceIndex > 0) {
+        int comp = params.substring(0, spaceIndex).toInt();
+        String state = params.substring(spaceIndex + 1);
+        if (comp >= 1 && comp <= 8) {
+          setCompartmentLED(comp, state == "on");
+        }
+      }
+    }
+  }
+}
+
+void printEnhancedSystemStatus() {
+  Serial.println("========== ENHANCED MEDBOX MASTER-SLAVE STATUS ==========");
+  Serial.printf("State: %s\n", getStateName(currentState));
+  Serial.printf("WiFi: %s (%s)\n", wifiConnected ? "Connected" : "Disconnected",
+                wifiConnected ? WiFi.localIP().toString().c_str() : "No IP");
+  Serial.printf("Server: %s\n", serverConnected ? "Enhanced v7.0 Connected" : "Disconnected");
+  Serial.printf("ESP8266 Slave: %s\n", slaveConnected ? "Connected" : "Disconnected");
+  Serial.printf("Time Sync: %s\n", timeSync ? "Yes" : "No");
+  Serial.printf("Display: %s\n", displayReady ? "Enhanced Ready" : "Failed");
+  Serial.printf("Medicines: %d pending today\n", medicineCount);
+  Serial.printf("Total Managed: %d medicines\n", totalMedicinesManaged);
+  Serial.printf("Daily Taken: %d doses\n", dailyDosesTaken);
+  Serial.printf("Consecutive Missed: %d doses\n", consecutiveMissedDoses);
+  Serial.printf("Alarm: %s\n", alarmActive ? "Active" : "Inactive");
+  Serial.printf("Notes Display: %s\n", showingNotes ? "Active" : "Inactive");
+  Serial.printf("Uptime: %lu seconds\n", millis() / 1000);
+  Serial.printf("Free Heap: %d bytes\n", ESP.getFreeHeap());
+  Serial.println("=========================================================");
+}
+
+void printSlaveStatus() {
+  Serial.println("========== ESP8266 SLAVE STATUS ==========");
+  Serial.printf("Connection: %s\n", slaveConnected ? "Connected" : "Disconnected");
+  Serial.printf("Last Heartbeat: %lu ms ago\n", millis() - lastSlaveHeartbeat);
+  Serial.printf("Buzzer Active: %s\n", slaveBuzzerActive ? "Yes" : "No");
+  
+  Serial.println("Slave LED States:");
+  for (int i = 0; i < 3; i++) {
+    Serial.printf("  Compartment %d: %s\n", i + 6, slaveLEDStates[i] ? "ON" : "OFF");
+  }
+  
+  Serial.println("UART Communication:");
+  Serial.printf("  RX Pin: GPIO%d\n", SLAVE_TX_PIN);
+  Serial.printf("  TX Pin: GPIO%d\n", SLAVE_RX_PIN);
+  Serial.printf("  Baud Rate: 115200\n");
+  Serial.println("==========================================");
+}
+
+void printEnhancedMedicines() {
+  Serial.printf("Enhanced Medicine List (%d pending today, %d total managed):\n", medicineCount, totalMedicinesManaged);
+  for (int i = 0; i < medicineCount; i++) {
+    Serial.printf("%d. ID:%d %s at %s (C%d) - %s",
+                  i + 1,
+                  currentMedicines[i].id,
+                  currentMedicines[i].name.c_str(),
+                  currentMedicines[i].scheduled_time.c_str(),
+                  currentMedicines[i].compartment_number,
+                  currentMedicines[i].status.c_str());
+    
+    if (currentMedicines[i].notes.length() > 0) {
+      Serial.printf(" Notes: %s", currentMedicines[i].notes.c_str());
+    }
+    Serial.println();
+  }
+}
+
+void printEnhancedWiFiStatus() {
+  Serial.println("Enhanced WiFi Status:");
+  Serial.printf("SSID: %s\n", WiFi.SSID().c_str());
+  Serial.printf("Status: %s\n", wifiStatusToString(WiFi.status()));
+  Serial.printf("IP: %s\n", WiFi.localIP().toString().c_str());
+  Serial.printf("Gateway: %s\n", WiFi.gatewayIP().toString().c_str());
+  Serial.printf("DNS: %s\n", WiFi.dnsIP().toString().c_str());
+  Serial.printf("Signal: %d dBm\n", WiFi.RSSI());
+  Serial.printf("Enhanced Backend: %s\n", serverConnected ? "v7.0 Connected" : "Not Connected");
+}
+
+void printAnalyticsData() {
+  Serial.println("Enhanced Analytics Data:");
+  Serial.printf("Daily doses taken: %d\n", dailyDosesTaken);
+  Serial.printf("Consecutive missed doses: %d\n", consecutiveMissedDoses);
+  Serial.printf("Total medicines managed: %d\n", totalMedicinesManaged);
+  Serial.printf("Last successful dose: %lu ms ago\n", millis() - lastSuccessfulDose);
+  Serial.printf("System uptime: %lu seconds\n", (millis() - systemStartTime) / 1000);
+  Serial.printf("Slave connection: %s\n", slaveConnected ? "Active" : "Inactive");
+}
+
+void testNotesDisplay() {
+  Serial.println("Testing enhanced notes display...");
+
+  currentNotes = "Take this medicine with food. Do not drive after taking. Side effects may include drowsiness. Call doctor if symptoms persist.";
+  currentMedicineName = "Test Medicine";
+  showingNotes = true;
+  notesDisplayStartTime = millis();
+  currentState = STATE_NOTES_DISPLAY;
+}
+
+void testEnhancedAlarmSystem() {
+  Serial.println("Testing enhanced 8-compartment alarm system...");
+
+  // Create enhanced test medicine with notes
+  Medicine testMed;
+  testMed.id = 999;
+  testMed.name = "Test Medicine Enhanced";
+  testMed.compartment_number = 7; // Test slave compartment
+  testMed.dosage_quantity = 2;
+  testMed.status = "pending";
+  testMed.retry_count = 0;
+  testMed.is_retry = false;
+  testMed.notes = "This is a test instruction. Take with water. Do not exceed recommended dose.";
+
+  activateEnhancedAlarm(&testMed);
+}
+
+void printCurrentTime() {
+  if (timeSync) {
+    time_t now;
+    time(&now);
+    Serial.printf("Enhanced current time: %s", ctime(&now));
+    
+    struct tm timeInfo;
+    localtime_r(&now, &timeInfo);
+    Serial.printf("Formatted: %04d-%02d-%02d %02d:%02d:%02d\n",
+                  timeInfo.tm_year + 1900, timeInfo.tm_mon + 1, timeInfo.tm_mday,
+                  timeInfo.tm_hour, timeInfo.tm_min, timeInfo.tm_sec);
+  } else {
+    Serial.println("Enhanced time not synchronized");
+  }
+}
+
+void printEnhancedHelp() {
+  Serial.println("Enhanced MedBox Master-Slave Commands:");
+  Serial.println("status    - Show enhanced system status");
+  Serial.println("medicines - List all medicines with notes");
+  Serial.println("wifi      - Show enhanced WiFi status");
+  Serial.println("slave     - Show ESP8266 slave status");
+  Serial.println("time      - Show current time");
+  Serial.println("sync      - Force enhanced server sync");
+  Serial.println("test      - Test enhanced 8-compartment alarm");
+  Serial.println("stop      - Stop active alarm");
+  Serial.println("reconnect - Reconnect WiFi");
+  Serial.println("analytics - Show analytics data");
+  Serial.println("notes     - Test notes display");
+  Serial.println("button X  - Simulate button press (X=1-8)");
+  Serial.println("led X on/off - Control LED (X=1-8)");
+  Serial.println("help      - Show this enhanced help");
+}
+
+const char* getStateName(SystemState state) {
+  switch (state) {
+    case STATE_STARTUP_MEDBOX: return "Enhanced Startup MedBox";
+    case STATE_STARTUP_STATUS: return "Enhanced Startup Status";
+    case STATE_NORMAL_OPERATION: return "Enhanced Normal Operation";
+    case STATE_MEDICINE_ALARM: return "Enhanced Medicine Alarm";
+    case STATE_MEDICINE_DETAILS: return "Enhanced Medicine Details";
+    case STATE_NOTES_DISPLAY: return "Enhanced Notes Display";
+    default: return "Unknown Enhanced State";
+  }
+}
+
+const char* wifiStatusToString(wl_status_t status) {
+  switch (status) {
+    case WL_CONNECTED: return "Connected";
+    case WL_NO_SSID_AVAIL: return "SSID not found";
+    case WL_CONNECT_FAILED: return "Connection failed";
+    case WL_CONNECTION_LOST: return "Connection lost";
+    case WL_DISCONNECTED: return "Disconnected";
+    default: return "Unknown";
+  }
+}
+
+// ========================================
+// 🏥 ENHANCED MASTER-SLAVE APPLICATION SUMMARY v6.0
+// ========================================
+/*
+ENHANCED MASTER-SLAVE FEATURES IMPLEMENTED:
+
+✅ 8-Compartment Support:
+   - ESP32-S3 Master: Compartments 1-5
+   - ESP8266 Slave: Compartments 6-8 + Buzzer
+   - Seamless integration with existing backend
+   - Website/dashboard sees all 8 compartments
+
+✅ UART Communication Protocol:
+   - Robust Master-Slave communication
+   - Button press event forwarding
+   - LED control commands
+   - Buzzer control via Slave
+   - Connection monitoring and recovery
+
+✅ Enhanced System Architecture:
+   - Master handles all business logic
+   - Slave handles hardware expansion
+   - Transparent operation to backend
+   - No changes required to website
+
+✅ Reliability Features:
+   - Connection timeout handling
+   - Automatic recovery on reconnection
+   - Status monitoring and reporting
+   - Diagnostic commands and testing
+
+✅ All Previous Features Maintained:
+   - Doctor's notes integration
+   - Enhanced medicine information
+   - Backend integration
+   - Analytics data contribution
+   - Improved display system
+   - Enhanced error handling
+
+The ESP32-S3 Master now seamlessly controls an 8-compartment MedBox system
+through ESP8266 Slave integration while maintaining all existing functionality!
+*/

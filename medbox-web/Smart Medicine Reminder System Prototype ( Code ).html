@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Medicine Reminder System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #2c7da0;
+            --secondary: #a9d6e5;
+            --accent: #01497c;
+            --light: #e9f5f9;
+            --dark: #012a4a;
+            --success: #4caf50;
+            --warning: #ff9800;
+            --danger: #f44336;
+        }
+        
+        body {
+            background-color: #f5f9fc;
+            color: #333;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .navbar {
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+        }
+        
+        .login-container {
+            max-width: 400px;
+            margin: 100px auto;
+            padding: 20px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+        
+        .dashboard-container {
+            display: none;
+            margin-top: 20px;
+        }
+        
+        .sidebar {
+            background-color: white;
+            border-right: 1px solid #dee2e6;
+            height: calc(100vh - 56px);
+            position: fixed;
+            top: 56px;
+            padding: 0;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        .sidebar .nav-link {
+            color: var(--dark);
+            padding: 1rem 1.5rem;
+            border-left: 4px solid transparent;
+        }
+        
+        .sidebar .nav-link:hover {
+            background-color: var(--light);
+        }
+        
+        .sidebar .nav-link.active {
+            border-left-color: var(--primary);
+            background-color: var(--light);
+            font-weight: 500;
+        }
+        
+        .sidebar .nav-link i {
+            margin-right: 10px;
+            width: 24px;
+            text-align: center;
+        }
+        
+        .main-content {
+            margin-left: 250px;
+            padding: 20px;
+            margin-top: 56px;
+        }
+        
+        .card {
+            border: none;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            margin-bottom: 20px;
+        }
+        
+        .card-header {
+            background-color: white;
+            border-bottom: 1px solid #eaeaea;
+            font-weight: 600;
+            padding: 15px 20px;
+            border-radius: 10px 10px 0 0 !important;
+        }
+        
+        .status-card {
+            text-align: center;
+            padding: 20px;
+            transition: transform 0.2s;
+        }
+        
+        .status-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .status-icon {
+            font-size: 2.5rem;
+            margin-bottom: 15px;
+        }
+        
+        .status-number {
+            font-size: 1.8rem;
+            font-weight: 700;
+        }
+        
+        .status-label {
+            color: #6c757d;
+            font-size: 0.9rem;
+        }
+        
+        .alert-panel {
+            background-color: #fff8e1;
+            border-left: 5px solid var(--warning);
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            animation: pulse 1.5s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 152, 0, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(255, 152, 0, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 152, 0, 0); }
+        }
+        
+        .schedule-item {
+            border-left: 4px solid var(--primary);
+            padding: 10px 15px;
+            margin-bottom: 10px;
+            background-color: white;
+            border-radius: 4px;
+        }
+        
+        .schedule-time {
+            font-weight: 600;
+            color: var(--dark);
+        }
+        
+        .schedule-medicine {
+            color: var(--primary);
+        }
+        
+        .badge-status {
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+        
+        .btn-primary {
+            background-color: var(--primary);
+            border-color: var(--primary);
+        }
+        
+        .btn-primary:hover {
+            background-color: var(--accent);
+            border-color: var(--accent);
+        }
+        
+        .log-item {
+            border-left: 3px solid var(--primary);
+            padding: 10px 15px;
+            margin-bottom: 10px;
+            background-color: white;
+            border-radius: 4px;
+        }
+        
+        .device-status {
+            padding: 15px;
+            background-color: white;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .device-icon {
+            font-size: 2rem;
+            margin-right: 15px;
+            color: var(--primary);
+        }
+        
+        .battery-level {
+            height: 20px;
+            background-color: #e9ecef;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        .battery-fill {
+            height: 100%;
+            background-color: var(--success);
+            border-radius: 10px;
+        }
+        
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+        }
+        
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        
+        input:checked + .slider {
+            background-color: var(--primary);
+        }
+        
+        input:checked + .slider:before {
+            transform: translateX(26px);
+        }
+        
+        .page {
+            display: none;
+        }
+        
+        .page.active {
+            display: block;
+        }
+        
+        .modal-content {
+            border-radius: 10px;
+            border: none;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+        }
+        
+        #notificationSettings .form-check {
+            margin-bottom: 15px;
+            padding-left: 45px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="loginScreen">
+        <nav class="navbar navbar-dark">
+            <div class="container-fluid">
+                <a class="navbar-brand" href="#">
+                    <i class="fas fa-pills me-2"></i>
+                    Smart Medicine Reminder
+                </a>
+            </div>
+        </nav>
+        
+        <div class="login-container">
+            <h2 class="text-center mb-4">Sign In</h2>
+            <div id="loginMessage" class="alert alert-danger d-none"></div>
+            <form id="loginForm">
+                <div class="mb-3">
+                    <label for="email" class="form-label">Email address</label>
+                    <input type="email" class="form-control" id="email" placeholder="name@example.com" required>
+                </div>
+                <div class="mb-3">
+                    <label for="password" class="form-label">Password</label>
+                    <input type="password" class="form-control" id="password" placeholder="Enter your password" required>
+                </div>
+                <div class="mb-3 form-check">
+                    <input type="checkbox" class="form-check-input" id="rememberMe">
+                    <label class="form-check-label" for="rememberMe">Remember me</label>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">Sign In</button>
+            </form>
+            <div class="text-center mt-3">
+                <a href="#" id="showRegister">Don't have an account? Sign up</a>
+            </div>
+        </div>
+        
+        <div class="login-container" id="registerContainer" style="display: none;">
+            <h2 class="text-center mb-4">Create Account</h2>
+            <div id="registerMessage" class="alert alert-danger d-none"></div>
+            <form id="registerForm">
+                <div class="mb-3">
+                    <label for="registerName" class="form-label">Full Name</label>
+                    <input type="text" class="form-control" id="registerName" placeholder="John Doe" required>
+                </div>
+                <div class="mb-3">
+                    <label for="registerEmail" class="form-label">Email address</label>
+                    <input type="email" class="form-control" id="registerEmail" placeholder="name@example.com" required>
+                </div>
+                <div class="mb-3">
+                    <label for="registerPassword" class="form-label">Password</label>
+                    <input type="password" class="form-control" id="registerPassword" placeholder="Create a password" required>
+                </div>
+                <div class="mb-3">
+                    <label for="registerConfirmPassword" class="form-label">Confirm Password</label>
+                    <input type="password" class="form-control" id="registerConfirmPassword" placeholder="Confirm your password" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">I am a:</label>
+                    <div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="userType" id="patientType" value="patient" checked>
+                            <label class="form-check-label" for="patientType">Patient</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="userType" id="caregiverType" value="caregiver">
+                            <label class="form-check-label" for="caregiverType">Caregiver</label>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">Create Account</button>
+            </form>
+            <div class="text-center mt-3">
+                <a href="#" id="showLogin">Already have an account? Sign in</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboard" class="dashboard-container">
+        <nav class="navbar navbar-expand-lg navbar-dark">
+            <div class="container-fluid">
+                <a class="navbar-brand" href="#">
+                    <i class="fas fa-pills me-2"></i>
+                    Smart Medicine Reminder
+                </a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="navbarNav">
+                    <ul class="navbar-nav ms-auto">
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown">
+                                <i class="fas fa-user-circle me-1"></i> <span id="userName">John Doe</span>
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><a class="dropdown-item" href="#" data-page="profile"><i class="fas fa-user me-2"></i>Profile</a></li>
+                                <li><a class="dropdown-item" href="#" data-page="notificationSettings"><i class="fas fa-cog me-2"></i>Settings</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="#" id="logoutBtn"><i class="fas fa-sign-out-alt me-2"></i>Logout</a></li>
+                            </ul>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Sidebar -->
+        <div class="sidebar w-25">
+            <div class="list-group list-group-flush">
+                <a href="#" class="list-group-item list-group-item-action active" data-page="dashboardPage">
+                    <i class="fas fa-home"></i> Dashboard
+                </a>
+                <a href="#" class="list-group-item list-group-item-action" data-page="schedulePage">
+                    <i class="fas fa-calendar-alt"></i> Schedule
+                </a>
+                <a href="#" class="list-group-item list-group-item-action" data-page="logsPage">
+                    <i class="fas fa-history"></i> Medicine Logs
+                </a>
+                <a href="#" class="list-group-item list-group-item-action" data-page="alertsPage">
+                    <i class="fas fa-bell"></i> Alerts
+                </a>
+                <a href="#" class="list-group-item list-group-item-action" data-page="devicePage">
+                    <i class="fas fa-microchip"></i> Device Status
+                </a>
+                <a href="#" class="list-group-item list-group-item-action" data-page="notificationSettings">
+                    <i class="fas fa-sliders-h"></i> Notification Settings
+                </a>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Dashboard Page -->
+            <div id="dashboardPage" class="page active">
+                <div class="container-fluid">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="card status-card">
+                                <div class="status-icon text-primary">
+                                    <i class="fas fa-clock"></i>
+                                </div>
+                                <div class="status-number" id="dosesToday">3</div>
+                                <div class="status-label">Doses Today</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="card status-card">
+                                <div class="status-icon text-success">
+                                    <i class="fas fa-check-circle"></i>
+                                </div>
+                                <div class="status-number" id="dosesTaken">2</div>
+                                <div class="status-label">Taken</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="card status-card">
+                                <div class="status-icon text-warning">
+                                    <i class="fas fa-exclamation-circle"></i>
+                                </div>
+                                <div class="status-number" id="dosesUpcoming">1</div>
+                                <div class="status-label">Upcoming</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="card status-card">
+                                <div class="status-icon text-danger">
+                                    <i class="fas fa-times-circle"></i>
+                                </div>
+                                <div class="status-number" id="dosesMissed">0</div>
+                                <div class="status-label">Missed</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="alert-panel" id="alertPanel">
+                        <div class="me-3">
+                            <i class="fas fa-bell text-warning fa-2x"></i>
+                        </div>
+                        <div class="flex-grow-1">
+                            <h5 class="mb-1">Medication Reminder</h5>
+                            <p class="mb-0" id="alertMessage">It's time to take your <strong>Metformin (500mg)</strong>. Please acknowledge after taking your dose.</p>
+                        </div>
+                        <button class="btn btn-primary" id="acknowledgeBtn">Acknowledge</button>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <span>Today's Schedule</span>
+                                    <span class="text-muted" id="currentDate">Mon, Jun 10 2023</span>
+                                </div>
+                                <div class="card-body" id="scheduleList">
+                                    <!-- Schedule items will be dynamically added here -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <span>Recent Activity</span>
+                                    <button class="btn btn-sm btn-outline-primary" data-page="logsPage">View All</button>
+                                </div>
+                                <div class="card-body" id="recentLogs">
+                                    <!-- Log items will be dynamically added here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Schedule Page -->
+            <div id="schedulePage" class="page">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>Medicine Schedule</span>
+                        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addScheduleModal">
+                            <i class="fas fa-plus me-1"></i> Add New
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Medicine</th>
+                                        <th>Dosage</th>
+                                        <th>Time</th>
+                                        <th>Frequency</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="scheduleTable">
+                                    <!-- Schedule rows will be dynamically added here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Logs Page -->
+            <div id="logsPage" class="page">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>Medicine Logs</span>
+                        <div>
+                            <button class="btn btn-sm btn-outline-secondary me-2">
+                                <i class="fas fa-filter me-1"></i> Filter
+                            </button>
+                            <button class="btn btn-sm btn-outline-primary">
+                                <i class="fas fa-download me-1"></i> Export
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Date & Time</th>
+                                        <th>Medicine</th>
+                                        <th>Dosage</th>
+                                        <th>Scheduled Time</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="logsTable">
+                                    <!-- Log rows will be dynamically added here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Alerts Page -->
+            <div id="alertsPage" class="page">
+                <div class="card">
+                    <div class="card-header">
+                        <span>Missed Dose Alerts</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-triangle me-2"></i> You have <span id="missedCount">0</span> missed doses that need attention.
+                        </div>
+                        <div id="alertsList">
+                            <!-- Alert items will be dynamically added here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Device Status Page -->
+            <div id="devicePage" class="page">
+                <div class="card">
+                    <div class="card-header">
+                        Device Status
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="device-status">
+                                    <div class="device-icon">
+                                        <i class="fas fa-microchip"></i>
+                                    </div>
+                                    <div class="flex-grow-1">
+                                        <h5>ESP32-C3 Mini</h5>
+                                        <div class="d-flex justify-content-between">
+                                            <span class="text-muted">Connection</span>
+                                            <span class="badge bg-success" id="deviceStatus">Connected</span>
+                                        </div>
+                                        <div class="d-flex justify-content-between mt-2">
+                                            <span class="text-muted">Device ID</span>
+                                            <span>MED-001</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="device-status">
+                                    <div class="device-icon">
+                                        <i class="fas fa-battery-full"></i>
+                                    </div>
+                                    <div class="flex-grow-1">
+                                        <h5>Battery Status</h5>
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <span class="text-muted">Level</span>
+                                            <span id="batteryLevel">87%</span>
+                                        </div>
+                                        <div class="battery-level mt-2">
+                                            <div class="battery-fill" id="batteryFill" style="width: 87%;"></div>
+                                        </div>
+                                        <div class="d-flex justify-content-between mt-2">
+                                            <span class="text-muted">Status</span>
+                                            <span>Charging</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="device-status">
+                                    <div class="device-icon">
+                                        <i class="fas fa-sync-alt"></i>
+                                    </div>
+                                    <div class="flex-grow-1">
+                                        <h5>Last Sync</h5>
+                                        <div class="d-flex justify-content-between">
+                                            <span class="text-muted">Time</span>
+                                            <span id="lastSyncTime">10:15 AM</span>
+                                        </div>
+                                        <div class="d-flex justify-content-between mt-2">
+                                            <span class="text-muted">Date</span>
+                                            <span id="lastSyncDate">Jun 10, 2023</span>
+                                        </div>
+                                        <button class="btn btn-sm btn-outline-primary mt-2 w-100">
+                                            <i class="fas fa-sync me-1"></i> Sync Now
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Notification Settings Page -->
+            <div id="notificationSettings" class="page">
+                <div class="card">
+                    <div class="card-header">
+                        Notification Settings
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-4">
+                            <h5 class="mb-3">Alert Preferences</h5>
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" id="websiteNotifications" checked>
+                                <label class="form-check-label" for="websiteNotifications">Website Dashboard Alerts</label>
+                            </div>
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" id="emailNotifications">
+                                <label class="form-check-label" for="emailNotifications">Email Notifications</label>
+                            </div>
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" id="smsNotifications">
+                                <label class="form-check-label" for="smsNotifications">SMS Notifications</label>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="pushNotifications" checked>
+                                <label class="form-check-label" for="pushNotifications">Push Notifications</label>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <h5 class="mb-3">Reminder Timing</h5>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label for="reminderDelay" class="form-label">Reminder Delay (minutes)</label>
+                                        <input type="number" class="form-control" id="reminderDelay" value="5" min="0" max="60">
+                                        <div class="form-text">How long after a missed dose should we send a notification?</div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label for="reminderFrequency" class="form-label">Reminder Frequency</label>
+                                        <select class="form-select" id="reminderFrequency">
+                                            <option value="once">Once per missed dose</option>
+                                            <option value="every15">Every 15 minutes</option>
+                                            <option value="every30">Every 30 minutes</option>
+                                            <option value="hourly">Hourly</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <h5 class="mb-3">Notification Sounds</h5>
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" id="alertSound" checked>
+                                <label class="form-check-label" for="alertSound">Play sound with alerts</label>
+                            </div>
+                            <div class="mb-3">
+                                <label for="soundSelection" class="form-label">Alert Sound</label>
+                                <select class="form-select" id="soundSelection">
+                                    <option value="chime">Gentle Chime</option>
+                                    <option value="beep">Beep</option>
+                                    <option value="bell">Bell</option>
+                                    <option value="custom">Custom Sound</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-primary" id="saveNotificationSettings">Save Settings</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Profile Page -->
+            <div id="profile" class="page">
+                <div class="card">
+                    <div class="card-header">
+                        Profile Settings
+                    </div>
+                    <div class="card-body">
+                        <form id="profileForm">
+                            <div class="row mb-4">
+                                <div class="col-md-6">
+                                    <h5 class="mb-3">Personal Information</h5>
+                                    <div class="mb-3">
+                                        <label for="profileName" class="form-label">Full Name</label>
+                                        <input type="text" class="form-control" id="profileName" value="John Doe">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="profileEmail" class="form-label">Email address</label>
+                                        <input type="email" class="form-control" id="profileEmail" value="john.doe@example.com">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="profilePhone" class="form-label">Phone Number</label>
+                                        <input type="tel" class="form-control" id="profilePhone" value="+1 (555) 123-4567">
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <h5 class="mb-3">Security</h5>
+                                    <div class="mb-3">
+                                        <label for="currentPassword" class="form-label">Current Password</label>
+                                        <input type="password" class="form-control" id="currentPassword">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="newPassword" class="form-label">New Password</label>
+                                        <input type="password" class="form-control" id="newPassword">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="confirmPassword" class="form-label">Confirm New Password</label>
+                                        <input type="password" class="form-control" id="confirmPassword">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mb-4">
+                                <h5 class="mb-3">User Role</h5>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="radio" name="profileRole" id="profilePatient" value="patient" checked>
+                                    <label class="form-check-label" for="profilePatient">Patient</label>
+                                </div>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="radio" name="profileRole" id="profileCaregiver" value="caregiver">
+                                    <label class="form-check-label" for="profileCaregiver">Caregiver</label>
+                                </div>
+                            </div>
+
+                            <div class="d-grid gap-2 col-md-6 mx-auto">
+                                <button type="submit" class="btn btn-primary">Update Profile</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Schedule Modal -->
+    <div class="modal fade" id="addScheduleModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Add Medicine Schedule</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="addScheduleForm">
+                        <div class="mb-3">
+                            <label for="medicineName" class="form-label">Medicine Name</label>
+                            <input type="text" class="form-control" id="medicineName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="medicineDosage" class="form-label">Dosage</label>
+                            <input type="text" class="form-control" id="medicineDosage" placeholder="e.g., 500mg" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="scheduleTime" class="form-label">Time</label>
+                            <input type="time" class="form-control" id="scheduleTime" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="scheduleFrequency" class="form-label">Frequency</label>
+                            <select class="form-select" id="scheduleFrequency" required>
+                                <option value="daily">Daily</option>
+                                <option value="weekly">Weekly</option>
+                                <option value="weekdays">Weekdays Only</option>
+                                <option value="custom">Custom</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="scheduleNotes" class="form-label">Notes (Optional)</label>
+                            <textarea class="form-control" id="scheduleNotes" rows="2"></textarea>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="saveSchedule">Save Schedule</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Application State
+        const state = {
+            user: null,
+            medicines: [],
+            logs: [],
+            notifications: [],
+            deviceStatus: {
+                connected: true,
+                batteryLevel: 87,
+                lastSync: new Date()
+            }
+        };
+
+        // DOM Elements
+        const elements = {
+            loginScreen: document.getElementById('loginScreen'),
+            dashboard: document.getElementById('dashboard'),
+            pages: document.querySelectorAll('.page'),
+            loginForm: document.getElementById('loginForm'),
+            registerForm: document.getElementById('registerForm'),
+            loginMessage: document.getElementById('loginMessage'),
+            registerMessage: document.getElementById('registerMessage'),
+            showRegister: document.getElementById('showRegister'),
+            showLogin: document.getElementById('showLogin'),
+            registerContainer: document.getElementById('registerContainer'),
+            logoutBtn: document.getElementById('logoutBtn'),
+            userName: document.getElementById('userName'),
+            currentDate: document.getElementById('currentDate'),
+            acknowledgeBtn: document.getElementById('acknowledgeBtn'),
+            alertPanel: document.getElementById('alertPanel'),
+            alertMessage: document.getElementById('alertMessage'),
+            scheduleList: document.getElementById('scheduleList'),
+            recentLogs: document.getElementById('recentLogs'),
+            scheduleTable: document.getElementById('scheduleTable'),
+            logsTable: document.getElementById('logsTable'),
+            alertsList: document.getElementById('alertsList'),
+            missedCount: document.getElementById('missedCount'),
+            deviceStatus: document.getElementById('deviceStatus'),
+            batteryLevel: document.getElementById('batteryLevel'),
+            batteryFill: document.getElementById('batteryFill'),
+            lastSyncTime: document.getElementById('lastSyncTime'),
+            lastSyncDate: document.getElementById('lastSyncDate'),
+            dosesToday: document.getElementById('dosesToday'),
+            dosesTaken: document.getElementById('dosesTaken'),
+            dosesUpcoming: document.getElementById('dosesUpcoming'),
+            dosesMissed: document.getElementById('dosesMissed'),
+            saveSchedule: document.getElementById('saveSchedule'),
+            addScheduleForm: document.getElementById('addScheduleForm'),
+            profileForm: document.getElementById('profileForm'),
+            saveNotificationSettings: document.getElementById('saveNotificationSettings')
+        };
+
+        // Sample Data
+        const sampleMedicines = [
+            { id: 1, name: 'Lisinopril', dosage: '10mg', time: '08:00', frequency: 'daily', status: 'taken' },
+            { id: 2, name: 'Aspirin', dosage: '81mg', time: '10:00', frequency: 'daily', status: 'taken' },
+            { id: 3, name: 'Metformin', dosage: '500mg', time: '12:00', frequency: 'daily', status: 'now' },
+            { id: 4, name: 'Vitamin D', dosage: '1000IU', time: '14:00', frequency: 'daily', status: 'upcoming' },
+            { id: 5, name: 'Atorvastatin', dosage: '20mg', time: '18:00', frequency: 'daily', status: 'upcoming' }
+        ];
+
+        const sampleLogs = [
+            { id: 1, medicine: 'Aspirin', dosage: '81mg', scheduledTime: '10:00', actualTime: '10:05', status: 'taken' },
+            { id: 2, medicine: 'Lisinopril', dosage: '10mg', scheduledTime: '08:00', actualTime: '08:07', status: 'taken' },
+            { id: 3, medicine: 'Lisinopril', dosage: '10mg', scheduledTime: '08:00', actualTime: null, status: 'reminder' },
+            { id: 4, medicine: 'System', dosage: '', scheduledTime: '07:30', actualTime: '07:30', status: 'info' }
+        ];
+
+        const sampleAlerts = [
+            { id: 1, medicine: 'Metformin', dosage: '500mg', scheduledTime: '12:00', reason: 'Missed dose', time: '12:05' }
+        ];
+
+        // Initialize the application
+        function initApp() {
+            // Check if user is logged in (in a real app, this would check localStorage or cookies)
+            const isLoggedIn = localStorage.getItem('medReminderLoggedIn') === 'true';
+            
+            if (isLoggedIn) {
+                showDashboard();
+                loadSampleData();
+                updateUI();
+            } else {
+                showLogin();
+            }
+            
+            setupEventListeners();
+            updateDateTime();
+            setInterval(updateDateTime, 60000); // Update time every minute
+        }
+
+        // Set up event listeners
+        function setupEventListeners() {
+            // Login form
+            elements.loginForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const email = document.getElementById('email').value;
+                const password = document.getElementById('password').value;
+                
+                if (email && password) {
+                    loginUser(email, password);
+                }
+            });
+            
+            // Register form
+            elements.registerForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const name = document.getElementById('registerName').value;
+                const email = document.getElementById('registerEmail').value;
+                const password = document.getElementById('registerPassword').value;
+                const confirmPassword = document.getElementById('registerConfirmPassword').value;
+                const userType = document.querySelector('input[name="userType"]:checked').value;
+                
+                if (password !== confirmPassword) {
+                    showMessage(elements.registerMessage, 'Passwords do not match', 'danger');
+                    return;
+                }
+                
+                registerUser(name, email, password, userType);
+            });
+            
+            // Show register form
+            elements.showRegister.addEventListener('click', function(e) {
+                e.preventDefault();
+                elements.loginForm.closest('.login-container').style.display = 'none';
+                elements.registerContainer.style.display = 'block';
+            });
+            
+            // Show login form
+            elements.showLogin.addEventListener('click', function(e) {
+                e.preventDefault();
+                elements.registerContainer.style.display = 'none';
+                elements.loginForm.closest('.login-container').style.display = 'block';
+            });
+            
+            // Logout button
+            elements.logoutBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                logoutUser();
+            });
+            
+            // Navigation
+            document.querySelectorAll('[data-page]').forEach(item => {
+                item.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const pageId = this.getAttribute('data-page');
+                    showPage(pageId);
+                    
+                    // Update active nav link
+                    document.querySelectorAll('.nav-link').forEach(link => {
+                        link.classList.remove('active');
+                    });
+                    this.classList.add('active');
+                });
+            });
+            
+            // Acknowledge button
+            elements.acknowledgeBtn.addEventListener('click', function() {
+                acknowledgeDose();
+            });
+            
+            // Save schedule button
+            elements.saveSchedule.addEventListener('click', function() {
+                addNewSchedule();
+            });
+            
+            // Save notification settings
+            elements.saveNotificationSettings.addEventListener('click', function() {
+                saveNotificationSettings();
+            });
+            
+            // Profile form
+            elements.profileForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                saveProfile();
+            });
+        }
+
+        // Show login screen
+        function showLogin() {
+            elements.loginScreen.style.display = 'block';
+            elements.dashboard.style.display = 'none';
+        }
+
+        // Show dashboard
+        function showDashboard() {
+            elements.loginScreen.style.display = 'none';
+            elements.dashboard.style.display = 'block';
+        }
+
+        // Show specific page
+        function showPage(pageId) {
+            elements.pages.forEach(page => {
+                page.classList.remove('active');
+            });
+            document.getElementById(pageId).classList.add('active');
+        }
+
+        // Login user
+        function loginUser(email, password) {
+            // Simulate API call
+            setTimeout(() => {
+                state.user = {
+                    name: 'John Doe',
+                    email: email,
+                    role: 'patient'
+                };
+                
+                localStorage.setItem('medReminderLoggedIn', 'true');
+                showDashboard();
+                loadSampleData();
+                updateUI();
+                
+                elements.userName.textContent = state.user.name;
+            }, 500);
+        }
+
+        // Register user
+        function registerUser(name, email, password, userType) {
+            // Simulate API call
+            setTimeout(() => {
+                state.user = {
+                    name: name,
+                    email: email,
+                    role: userType
+                };
+                
+                localStorage.setItem('medReminderLoggedIn', 'true');
+                showDashboard();
+                loadSampleData();
+                updateUI();
+                
+                elements.userName.textContent = state.user.name;
+                showMessage(elements.registerMessage, 'Account created successfully!', 'success');
+            }, 500);
+        }
+
+        // Logout user
+        function logoutUser() {
+            localStorage.removeItem('medReminderLoggedIn');
+            state.user = null;
+            showLogin();
+        }
+
+        // Load sample data
+        function loadSampleData() {
+            state.medicines = sampleMedicines;
+            state.logs = sampleLogs;
+            state.notifications = sampleAlerts;
+        }
+
+        // Update UI with current data
+        function updateUI() {
+            updateDateTime();
+            renderScheduleList();
+            renderRecentLogs();
+            renderScheduleTable();
+            renderLogsTable();
+            renderAlertsList();
+            updateDeviceStatus();
+            updateDashboardStats();
+        }
+
+        // Update date and time displays
+        function updateDateTime() {
+            const now = new Date();
+            const options = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
+            elements.currentDate.textContent = now.toLocaleDateString('en-US', options);
+            
+            // Update last sync time
+            const syncTime = state.deviceStatus.lastSync;
+            elements.lastSyncTime.textContent = syncTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            elements.lastSyncDate.textContent = syncTime.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+        }
+
+        // Render schedule list
+        function renderScheduleList() {
+            elements.scheduleList.innerHTML = '';
+            
+            state.medicines.forEach(medicine => {
+                const statusClass = getStatusClass(medicine.status);
+                const statusText = getStatusText(medicine.status);
+                
+                const scheduleItem = document.createElement('div');
+                scheduleItem.className = 'schedule-item';
+                scheduleItem.innerHTML = `
+                    <div class="d-flex justify-content-between">
+                        <span class="schedule-time">${medicine.time}</span>
+                        <span class="badge ${statusClass}">${statusText}</span>
+                    </div>
+                    <div class="schedule-medicine">${medicine.name} (${medicine.dosage})</div>
+                `;
+                
+                elements.scheduleList.appendChild(scheduleItem);
+            });
+        }
+
+        // Render recent logs
+        function renderRecentLogs() {
+            elements.recentLogs.innerHTML = '';
+            
+            // Show only the most recent 4 logs
+            const recentLogs = state.logs.slice(0, 4);
+            
+            recentLogs.forEach(log => {
+                const logItem = document.createElement('div');
+                logItem.className = 'log-item';
+                
+                let actionText = '';
+                if (log.status === 'taken') {
+                    actionText = `${log.medicine} was taken`;
+                } else if (log.status === 'reminder') {
+                    actionText = `${log.medicine} dose due`;
+                } else if (log.status === 'info') {
+                    actionText = log.medicine;
+                }
+                
+                logItem.innerHTML = `
+                    <div class="d-flex justify-content-between">
+                        <span class="fw-bold">${getStatusText(log.status)}</span>
+                        <span class="text-muted small">${log.actualTime || log.scheduledTime}</span>
+                    </div>
+                    <div class="small">${actionText}</div>
+                `;
+                
+                elements.recentLogs.appendChild(logItem);
+            });
+        }
+
+        // Render schedule table
+        function renderScheduleTable() {
+            elements.scheduleTable.innerHTML = '';
+            
+            state.medicines.forEach(medicine => {
+                const statusClass = getStatusClass(medicine.status);
+                const statusText = getStatusText(medicine.status);
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${medicine.name}</td>
+                    <td>${medicine.dosage}</td>
+                    <td>${medicine.time}</td>
+                    <td>${medicine.frequency}</td>
+                    <td><span class="badge ${statusClass}">${statusText}</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary me-1"><i class="fas fa-edit"></i></button>
+                        <button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
+                    </td>
+                `;
+                
+                elements.scheduleTable.appendChild(row);
+            });
+        }
+
+        // Render logs table
+        function renderLogsTable() {
+            elements.logsTable.innerHTML = '';
+            
+            state.logs.forEach(log => {
+                const statusClass = getStatusClass(log.status);
+                const statusText = getStatusText(log.status);
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${log.actualTime ? `${log.scheduledTime} (${log.actualTime})` : log.scheduledTime}</td>
+                    <td>${log.medicine}</td>
+                    <td>${log.dosage}</td>
+                    <td>${log.scheduledTime}</td>
+                    <td><span class="badge ${statusClass}">${statusText}</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary"><i class="fas fa-info-circle"></i></button>
+                    </td>
+                `;
+                
+                elements.logsTable.appendChild(row);
+            });
+        }
+
+        // Render alerts list
+        function renderAlertsList() {
+            elements.alertsList.innerHTML = '';
+            elements.missedCount.textContent = state.notifications.length;
+            
+            if (state.notifications.length === 0) {
+                elements.alertsList.innerHTML = `
+                    <div class="text-center py-4">
+                        <i class="fas fa-check-circle text-success fa-3x mb-3"></i>
+                        <p class="text-muted">No missed doses. Good job!</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            state.notifications.forEach(alert => {
+                const alertItem = document.createElement('div');
+                alertItem.className = 'alert alert-warning d-flex align-items-center';
+                alertItem.innerHTML = `
+                    <i class="fas fa-exclamation-triangle me-3 fa-2x"></i>
+                    <div class="flex-grow-1">
+                        <h5 class="mb-1">Missed Dose: ${alert.medicine} (${alert.dosage})</h5>
+                        <p class="mb-0">Scheduled for ${alert.scheduledTime} • Detected at ${alert.time}</p>
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary">Reschedule</button>
+                `;
+                
+                elements.alertsList.appendChild(alertItem);
+            });
+        }
+
+        // Update device status
+        function updateDeviceStatus() {
+            elements.deviceStatus.textContent = state.deviceStatus.connected ? 'Connected' : 'Disconnected';
+            elements.deviceStatus.className = state.deviceStatus.connected ? 'badge bg-success' : 'badge bg-danger';
+            
+            elements.batteryLevel.textContent = `${state.deviceStatus.batteryLevel}%`;
+            elements.batteryFill.style.width = `${state.deviceStatus.batteryLevel}%`;
+            
+            if (state.deviceStatus.batteryLevel < 20) {
+                elements.batteryFill.style.backgroundColor = 'var(--danger)';
+            } else if (state.deviceStatus.batteryLevel < 50) {
+                elements.batteryFill.style.backgroundColor = 'var(--warning)';
+            } else {
+                elements.batteryFill.style.backgroundColor = 'var(--success)';
+            }
+        }
+
+        // Update dashboard statistics
+        function updateDashboardStats() {
+            const today = state.medicines.length;
+            const taken = state.medicines.filter(m => m.status === 'taken').length;
+            const upcoming = state.medicines.filter(m => m.status === 'upcoming').length;
+            const missed = state.notifications.length;
+            
+            elements.dosesToday.textContent = today;
+            elements.dosesTaken.textContent = taken;
+            elements.dosesUpcoming.textContent = upcoming;
+            elements.dosesMissed.textContent = missed;
+        }
+
+        // Acknowledge dose
+        function acknowledgeDose() {
+            // Find the current medicine
+            const currentMedicine = state.medicines.find(m => m.status === 'now');
+            if (currentMedicine) {
+                currentMedicine.status = 'taken';
+                
+                // Add to logs
+                const now = new Date();
+                const hours = now.getHours().toString().padStart(2, '0');
+                const minutes = now.getMinutes().toString().padStart(2, '0');
+                const timeString = `${hours}:${minutes}`;
+                
+                state.logs.unshift({
+                    id: state.logs.length + 1,
+                    medicine: currentMedicine.name,
+                    dosage: currentMedicine.dosage,
+                    scheduledTime: currentMedicine.time,
+                    actualTime: timeString,
+                    status: 'taken'
+                });
+                
+                // Hide alert panel
+                elements.alertPanel.style.display = 'none';
+                
+                // Update UI
+                updateUI();
+                
+                // Show confirmation message
+                showMessage(null, `${currentMedicine.name} acknowledged as taken`, 'success');
+            }
+        }
+
+        // Add new schedule
+        function addNewSchedule() {
+            const name = document.getElementById('medicineName').value;
+            const dosage = document.getElementById('medicineDosage').value;
+            const time = document.getElementById('scheduleTime').value;
+            const frequency = document.getElementById('scheduleFrequency').value;
+            
+            if (!name || !dosage || !time) {
+                showMessage(null, 'Please fill in all required fields', 'danger');
+                return;
+            }
+            
+            // Format time to HH:MM
+            const timeParts = time.split(':');
+            const formattedTime = `${timeParts[0]}:${timeParts[1]}`;
+            
+            // Add to medicines
+            state.medicines.push({
+                id: state.medicines.length + 1,
+                name: name,
+                dosage: dosage,
+                time: formattedTime,
+                frequency: frequency,
+                status: 'upcoming'
+            });
+            
+            // Close modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('addScheduleModal'));
+            modal.hide();
+            
+            // Reset form
+            elements.addScheduleForm.reset();
+            
+            // Update UI
+            updateUI();
+            
+            // Show success message
+            showMessage(null, 'Schedule added successfully', 'success');
+        }
+
+        // Save notification settings
+        function saveNotificationSettings() {
+            // In a real app, this would save to the backend
+            showMessage(null, 'Notification settings saved', 'success');
+        }
+
+        // Save profile
+        function saveProfile() {
+            const name = document.getElementById('profileName').value;
+            const email = document.getElementById('profileEmail').value;
+            const phone = document.getElementById('profilePhone').value;
+            
+            // Update user info
+            if (state.user) {
+                state.user.name = name;
+                state.user.email = email;
+                state.user.phone = phone;
+                
+                elements.userName.textContent = name;
+            }
+            
+            showMessage(null, 'Profile updated successfully', 'success');
+        }
+
+        // Helper function to get status class
+        function getStatusClass(status) {
+            switch (status) {
+                case 'taken': return 'bg-success';
+                case 'now': return 'bg-warning';
+                case 'upcoming': return 'bg-info';
+                case 'missed': return 'bg-danger';
+                case 'reminder': return 'bg-info';
+                case 'info': return 'bg-secondary';
+                default: return 'bg-secondary';
+            }
+        }
+
+        // Helper function to get status text
+        function getStatusText(status) {
+            switch (status) {
+                case 'taken': return 'Taken';
+                case 'now': return 'Now';
+                case 'upcoming': return 'Upcoming';
+                case 'missed': return 'Missed';
+                case 'reminder': return 'Alert';
+                case 'info': return 'Info';
+                default: return status;
+            }
+        }
+
+        // Show message
+        function showMessage(element, text, type) {
+            if (!element) {
+                // Create a temporary message element
+                const message = document.createElement('div');
+                message.className = `alert alert-${type} alert-dismissible fade show`;
+                message.innerHTML = `
+                    ${text}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                `;
+                
+                document.querySelector('.main-content').prepend(message);
+                
+                // Auto remove after 5 seconds
+                setTimeout(() => {
+                    message.remove();
+                }, 5000);
+                
+                return;
+            }
+            
+            element.textContent = text;
+            element.className = `alert alert-${type}`;
+            element.classList.remove('d-none');
+        }
+
+        // Initialize the app
+        document.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
