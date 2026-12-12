@@ -30,7 +30,7 @@ The objective is to make medication management more accessible, organised and co
 ## ◈ HARDWARE PROTOTYPE
 
 <p align="center">
-  <img src="images/MedBox_Hardware_Prototype.webp" width="85%" alt="MedBox physical hardware prototype" />
+  <img src="images/MedBox_Hardware_Prototype.png" width="85%" alt="MedBox physical hardware prototype" />
 </p>
 
 <p align="center">
